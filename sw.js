@@ -1,6 +1,6 @@
 /* Service worker: po první návštěvě běží aplikace bez internetu.
    Při větší změně souborů zvyš číslo verze. */
-const CACHE = 'pametovy-svet-v2';
+const CACHE = 'pametovy-svet-v3';
 const LOCAL = ['./', 'index.html', 'style.css', 'app.js', 'houses.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 // Stejné adresy a stejné pořadí jako v app.js
 const THREE_CDN = ['https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js', 'https://unpkg.com/three@0.170.0/build/three.module.min.js'];

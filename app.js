@@ -101,7 +101,7 @@ renderer.shadowMap.autoUpdate = false; // svět je statický: stíny se počíta
 let pixelRatio = Math.min(window.devicePixelRatio, low ? 1.5 : 2);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xffffff, 0.003);
-const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 1600);
+const camera = new THREE.PerspectiveCamera(68, 1, .12, 1400);
 camera.rotation.order = 'YXZ';
 
 /* ───────────── 3. TEXTURY A MATERIÁLY ───────────── */
@@ -345,6 +345,7 @@ const terrain = (() => {
 /* ───────────── 5 a 6. DOMY, NÁBYTEK A MÍSTA (houses.js) ───────────── */
 const colliders = [], lamps = [], places = [], flames = [], chimneys = []; // colliders: stromy a kameny {x, z, r}
 const { houses } = window.buildHouses({ THREE, M, TEX, lam, hook, U, NOISE, texture, canvas, rnd, rr, lerp, smooth, clamp, scene, B, DOOR, CROSS, terrainY, toWorld, lamps, places, flames, colliders, chimneys, low });
+seed = 3483571959; // krajina má vlastní řadu náhody, takže úpravy domů neposunou stromy ani poznámky venku
 const footprint = (x, z, m) => Object.values(houses).some(h => { if (abs(x - h.x) > h.R || abs(z - h.z) > h.R) return false; const p = toLocal(h, x, z); return h.floors.some(f => f.y < 1 && (f.disc ? hypot(p.x - f.cx, p.z - f.cz) < f.r1 + m : p.x > f.x0 - m && p.x < f.x1 + m && p.z > f.z0 - m && p.z < f.z1 + m)); });
 
 /* ───────────── 7. PŘÍRODA ───────────── */
@@ -952,5 +953,5 @@ const enter = () => { if (started) return; started = true; $('intro').classList.
 $('enter').onclick = () => { enter(); if (!isTouch && !guide.on) lock(); };
 requestAnimationFrame(tick);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.pametovySvet = { resolve, sit, stand, viewSpot, groundY, rememberHere, me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
+window.pametovySvet = { terrainY, resolve, sit, stand, viewSpot, groundY, rememberHere, me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
 })();
