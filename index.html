@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Můj paměťový svět</title>
+<meta name="description" content="Osobní, klidný 3D paměťový palác s nástěnkami v krajině.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- PWA: celá obrazovka na Androidu i iOS -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2b2a33">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Paměťový svět">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="3D svět s nástěnkami"></canvas>
+
+<!-- Zaměřovací bod a název nástěnky, na kterou se díváš -->
+<div id="crosshair" aria-hidden="true"></div>
+<div id="aim" class="glass" hidden></div>
+
+<!-- Horní lišta -->
+<div id="place" class="glass" hidden></div>
+<div id="top" hidden>
+  <button id="btnTour" class="glass btn">Průlet</button>
+  <button id="btnMenu" class="glass btn">Menu</button>
+</div>
+
+<!-- Dotykové ovládání -->
+<div id="joy" class="glass" hidden><i></i></div>
+<button id="act" class="glass btn" hidden>Otevřít nástěnku</button>
+
+<!-- Lišta průletu -->
+<div id="tour" class="glass" hidden>
+  <div id="tourInfo"><b id="tourName"></b><span id="tourState"></span></div>
+  <div id="tourCtl">
+    <button id="tPrev" class="ico" aria-label="Předchozí nástěnka" title="Předchozí"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+    <button id="tPlay" class="ico main" aria-label="Pozastavit" title="Přehrát / pauza (mezerník)"><svg viewBox="0 0 24 24"><path id="tPlayIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="tNext" class="ico" aria-label="Další nástěnka" title="Další"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+    <select id="tSpeed" aria-label="Rychlost průletu"></select>
+    <select id="tPause" aria-label="Zastavení u nástěnky"></select>
+    <button id="tExit" class="btn">Volná chůze</button>
+  </div>
+</div>
+
+<!-- Panel nástěnky -->
+<aside id="panel" class="glass sheet" hidden aria-label="Nástěnka">
+  <header>
+    <div class="grow"><small id="pHouse"></small><input id="pName" maxlength="40" aria-label="Název nástěnky"></div>
+    <button class="ico" id="pClose" aria-label="Zavřít nástěnku"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" class="ln"/></svg></button>
+  </header>
+  <div class="body">
+    <div id="pRoute" class="row"></div>
+    <form id="pForm" hidden>
+      <input id="fTitle" maxlength="80" placeholder="Nadpis" aria-label="Nadpis">
+      <textarea id="fText" maxlength="600" rows="4" placeholder="Text, vzorec nebo slovíčko" aria-label="Text poznámky"></textarea>
+      <div id="fColors" class="row" role="radiogroup" aria-label="Barva lístečku"></div>
+      <div class="row"><button class="btn pri" type="submit">Uložit lísteček</button><button class="btn" type="button" id="fCancel">Zrušit</button></div>
+    </form>
+    <button id="pAdd" class="btn pri wide">Přidat poznámku</button>
+    <div id="pNotes"></div>
+  </div>
+</aside>
+
+<!-- Menu -->
+<aside id="menu" class="glass sheet" hidden aria-label="Menu">
+  <header><h2 class="grow">Menu</h2>
+    <button class="ico" id="mClose" aria-label="Zavřít menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" class="ln"/></svg></button></header>
+  <div class="body">
+    <section><h3>Denní doba</h3><div id="mTime" class="seg"></div></section>
+    <section><h3>Rychlý přesun</h3><div id="mTeleport" class="stack"></div></section>
+    <section><h3>Trasa průletu</h3>
+      <ol id="mRoute"></ol>
+      <select id="mAdd" aria-label="Přidat nástěnku do trasy"></select>
+      <div class="row two"><label>Zastavení<select id="mPause"></select></label><label>Rychlost<select id="mSpeed"></select></label></div>
+      <button id="mStart" class="btn pri wide">Spustit průlet</button>
+    </section>
+    <section><h3>Názvy domů</h3><div id="mNames" class="stack"></div></section>
+    <section><h3>Ovládání a obraz</h3>
+      <label>Citlivost rozhlížení<input id="mSens" type="range" min="0.4" max="2" step="0.1"></label>
+      <label>Kvalita obrazu<select id="mQuality"><option value="auto">Automaticky</option><option value="low">Úsporná (plynulejší)</option><option value="high">Vysoká</option></select></label>
+      <div class="row"><button id="mFull" class="btn">Celá obrazovka</button><button id="mInstall" class="btn" hidden>Nainstalovat aplikaci</button></div>
+    </section>
+    <section><h3>Záloha</h3>
+      <p>Poznámky jsou uložené jen v tomto zařízení. Na jiné je přeneseš souborem.</p>
+      <div class="row"><button id="mExport" class="btn">Exportovat zálohu</button><button id="mImport" class="btn">Importovat zálohu</button></div>
+      <input id="mFile" type="file" accept=".json,application/json" hidden>
+    </section>
+  </div>
+</aside>
+
+<div id="toast" class="glass" role="status" hidden></div>
+<dialog id="ask" class="glass"><p></p><div class="row"><button class="btn pri" value="1"></button><button class="btn" value="">Zrušit</button></div></dialog>
+<div id="fade"></div>
+
+<!-- Úvodní obrazovka -->
+<div id="intro">
+  <div>
+    <h1>Můj paměťový svět</h1>
+    <p>Tři domy v krajině a nástěnky na tvoje poznámky.</p>
+    <p id="help" class="dim"></p>
+    <button id="enter" class="btn pri" disabled>Připravuji krajinu…</button>
+  </div>
+</div>
+<noscript>Aplikace potřebuje zapnutý JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
