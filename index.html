@@ -93,6 +93,8 @@
     <section><h3>Názvy domů</h3><div id="mNames" class="stack"></div></section>
     <section><h3>Ovládání a obraz</h3>
       <label class="check"><input id="mMarks" type="checkbox"> Ukazovat tečky u prázdných míst</label>
+      <label>Zvuky přírody<input id="mSound" type="range" min="0" max="1" step="0.05"></label>
+      <label>Hudba<input id="mMusic" type="range" min="0" max="1" step="0.05"></label>
       <label>Citlivost rozhlížení<input id="mSens" type="range" min="0.4" max="2" step="0.1"></label>
       <label>Kvalita obrazu<select id="mQuality"><option value="auto">Automaticky</option><option value="low">Úsporná (plynulejší)</option><option value="high">Vysoká</option></select></label>
       <div class="row"><button id="mFull" class="btn">Celá obrazovka</button><button id="mInstall" class="btn" hidden>Nainstalovat aplikaci</button></div>
@@ -135,6 +137,7 @@
   <div class="row"><button id="hTour" class="btn pri">Projít krok za krokem</button><button id="hClose" class="btn">Zavřít</button></div>
 </dialog>
 <noscript>Aplikace potřebuje zapnutý JavaScript.</noscript>
+<script src="sound.js"></script>
 <script src="houses.js"></script>
 <script src="app.js"></script>
 </body>

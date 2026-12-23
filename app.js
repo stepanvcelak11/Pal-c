@@ -32,7 +32,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 function defaults() {
   const n = (title, text, c) => ({ id: uid(), title, text, color: COLORS[c] });
   const d = { version: 1, houses: { ...HOUSES }, boards: {}, route: ['g1', 'g4', 'o1', 'o3', 'k2', 'k3'],
-    settings: { time: 'zapad', speed: 1, pause: 3, sens: 1, quality: 'auto', marks: true, guide: false }, off: [] };
+    settings: { time: 'zapad', speed: 1, pause: 3, sens: 1, quality: 'auto', sound: .7, music: .5, marks: true, guide: false }, off: [] };
   for (const id in BOARDS) d.boards[id] = { name: BOARDS[id][1], notes: [] };
   d.boards.g1.notes.push(n('Úhlové míry', 'Plný kruh = 400 gon = 360°\n1 gon = 0,9°', 0), n('Směrník', 'tan σ = Δy / Δx\n(pozor na kvadrant)', 4));
   d.boards.g4.notes.push(n('Nivelace', 'Převýšení h = z − p\n(čtení vzad − čtení vpřed)', 3));
@@ -65,6 +65,7 @@ function sanitize(raw) {
   if (Object.hasOwn(TIMES, r.time)) q.time = r.time;
   if (SPEEDS.includes(r.speed)) q.speed = r.speed;
   if (PAUSES.includes(r.pause)) q.pause = r.pause;
+  for (const k of ['sound', 'music']) if (typeof r[k] === 'number' && r[k] >= 0 && r[k] <= 1) q[k] = r[k];
   if (r.sens >= 0.4 && r.sens <= 2) q.sens = +r.sens;
   if (['auto', 'low', 'high'].includes(r.quality)) q.quality = r.quality;
   q.marks = r.marks !== false; q.guide = r.guide === true;
@@ -824,9 +825,10 @@ function renderMenu() {
   $('mPlaces').replaceChildren(...noted.map(id => el('button', { className: 'btn', onclick: () => { closePanels(); goSpot(id); } }, data.boards[id].name, el('small', { textContent: `${regionName(boards[id].region)} · lístečků: ${data.boards[id].notes.length}` })))); $('mMarks').checked = data.settings.marks; $('mAdd').hidden = !rest.length;
   $('mAdd').replaceChildren(el('option', { value: '', textContent: 'Přidat nástěnku do trasy…' }), ...[...Object.keys(HOUSES), 'venku'].map(h => { const g = el('optgroup', { label: regionName(h) }, ...rest.filter(id => boards[id].region === h).map(id => el('option', { value: id, textContent: data.boards[id].name }))); return g; }).filter(g => g.children.length)); $('mStart').disabled = !r.length;
   $('mNames').replaceChildren(...Object.keys(HOUSES).map(k => { const i = el('input', { value: data.houses[k], maxLength: 40, onchange: () => { data.houses[k] = i.value.trim() || HOUSES[k]; save(); names(); renderMenu(); } }); i.setAttribute('aria-label', `Název domu (${HOUSES[k]})`); return i; }));
-  $('mSens').value = data.settings.sens; $('mQuality').value = data.settings.quality; $('mFull').hidden = !document.documentElement.requestFullscreen;
+  $('mSens').value = data.settings.sens; $('mSound').value = data.settings.sound; $('mMusic').value = data.settings.music; $('mQuality').value = data.settings.quality; $('mFull').hidden = !document.documentElement.requestFullscreen;
 }
 $('mAdd').onchange = e => { if (e.target.value) { data.route.push(e.target.value); save(); renderMenu(); syncUI(); } };
+for (const [id, k] of [['mSound', 'sound'], ['mMusic', 'music']]) $(id).oninput = e => { data.settings[k] = +e.target.value; sound.volumes(data.settings.sound, data.settings.music); save(); };
 $('mSens').oninput = e => { data.settings.sens = +e.target.value; save(); };
 $('mQuality').onchange = e => { data.settings.quality = e.target.value; save(); toast('Nová kvalita se projeví po novém načtení.', 'Načíst teď', () => location.reload()); };
 $('mFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Celou obrazovku tu prohlížeč nepovolil.'));
@@ -843,7 +845,7 @@ $('mFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d = null; try { d = sanitize(JSON.parse(await f.text())); } catch { /* není JSON */ }
   if (!d) return toast('Tenhle soubor není záloha paměťového světa.'); const n = Object.values(d.boards).reduce((s, b) => s + b.notes.length, 0);
   if (!await ask(`Nahradit všechna data v tomto zařízení zálohou? Počet lístečků v záloze: ${n}.`, 'Nahradit zálohou')) return;
-  stopTour(); stand(); d.settings.guide = true; data = d; save(); setTime(data.settings.time); names(); for (const id of Object.keys(boards)) if (id.startsWith('c_')) dropSpot(id); for (const id in data.boards) if (id.startsWith('c_')) customSpot(id); lampState(); Object.values(boards).forEach(drawBoard); renderMenu(); syncUI(); toast('Záloha je načtená.');
+  stopTour(); stand(); d.settings.guide = true; data = d; save(); sound.volumes(data.settings.sound, data.settings.music); setTime(data.settings.time); names(); for (const id of Object.keys(boards)) if (id.startsWith('c_')) dropSpot(id); for (const id in data.boards) if (id.startsWith('c_')) customSpot(id); lampState(); Object.values(boards).forEach(drawBoard); renderMenu(); syncUI(); toast('Záloha je načtená.');
 };
 function names() { for (const k in signs) for (const s of signs[k]) s.userData.set(data.houses[k]); lastPlace = null; }
 $('tPlay').onclick = tourToggle; $('tPrev').onclick = () => goStop(tour.i - 1); $('tNext').onclick = () => goStop(tour.i + 1); $('tExit').onclick = stopTour;
@@ -933,6 +935,20 @@ function hud() {
   let k = ''; for (const h of Object.values(houses)) { const p = toLocal(h, me.x, me.z); if (h.key !== 'venku' && h.floors.some(f => inFloor(f, p, 0))) k = h.key; } motes.dust.visible = !!k;
   if (k !== lastPlace) { lastPlace = k; $('place').hidden = !k || !started; $('place').textContent = k ? data.houses[k] : ''; }
 }
+/* Zvuk (sound.js): co je v okolí slyšet */
+const sound = window.createSound(); let walked = 0;
+/** Je hráč pod střechou mezi zdmi? Terasy, balkon a vrchol věže se počítají jako venku. */
+function indoors() {
+  const f = h => me.f - h.y, g = houses.geo, o = houses.obyvak, k = houses.knihovna; let p = toLocal(g, me.x, me.z); if ((p.x > -4 && p.x < 5.1 && abs(p.z) < 3.5) || (p.x > 5 && p.x < 9.4 && abs(p.z) < 2.2 && f(g) < 5.5)) return true;
+  p = toLocal(o, me.x, me.z); if (abs(p.x) < 4.25 && p.z > -5 && p.z < 3.75) return true; p = toLocal(k, me.x, me.z); return (p.x > -4.2 && p.x < 10 && abs(p.z) < 2.7) || hypot(p.x + 8.1, p.z) < 5;
+}
+function hear() {
+  const inside = indoors(); let fire = 0; for (const l of lamps) if (l.fire && l.on) fire = max(fire, 1 - hypot(l.pos.x - me.x, (l.pos.y - me.y) * 1.8, l.pos.z - me.z) / 7.5);
+  sound.update({ time: data.settings.time, inside, high: clamp((me.f - 6) / 12, 0, 1), fire: fire * fire });
+  if (guide.walk < walked) walked = guide.walk; if (guide.walk - walked > 1.05) { walked = guide.walk; if (!me.seat && !tour.on) sound.step(inside || footprint(me.x, me.z, 0) ? 'drevo' : pathDist(me.x, me.z) < 1.1 ? 'sterk' : 'trava'); }
+}
+document.addEventListener('visibilitychange', () => document.hidden ? sound.sleep() : sound.wake());
+for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => { if (started && sound.context?.state !== 'running') sound.wake(); }, { passive: true }); // iOS po přerušení zvuk pustí až po dotyku
 function tick(now) {
   requestAnimationFrame(tick); const real = (now - last) / 1000 || 0, dt = min(real, .05); last = now; U.uTime.value = now / 1000 % 3600;
   if (tour.on) tourStep(dt); else if (started && !panelOpen()) walk(dt); else me.vx = me.vz = 0;
@@ -941,7 +957,7 @@ function tick(now) {
   me.y += (ey - me.y) * (1 - exp(-(S ? 4 : 10) * dt)); camera.position.set(ex, me.y, ez); camera.rotation.set(me.pitch + roll, me.yaw, 0);
   const wantFov = S?.zoom && S.t > .5 ? S.zoom : baseFov; me.zoomed = !!S?.zoom; if (abs(camera.fov - wantFov) > .05) { camera.fov += (wantFov - camera.fov) * (1 - exp(-4 * dt)); camera.updateProjectionMatrix(); }
   lampPool(dt, now); life(dt, now); floatSpots(now); skyMesh.position.copy(camera.position);
-  if (frame++ % 6 === 0) { camera.updateMatrixWorld(); hud(); }
+  if (frame++ % 6 === 0) { camera.updateMatrixWorld(); hud(); if (started) hear(); }
   renderer.render(scene, camera);
   // Když zařízení nestíhá, sníží se rozlišení vykreslování
   if (real < .5) { acc += real; if (++cnt === 60) { slow = acc / 60 > 1 / 34 ? slow + 1 : 0; if (slow >= 2 && pixelRatio > .8) { pixelRatio = max(.75, pixelRatio - .25); slow = 0; resize(); } acc = cnt = 0; } }
@@ -949,9 +965,9 @@ function tick(now) {
 cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; });
 Object.values(boards).forEach(drawBoard); names(); setTime(data.settings.time); resize(); spawn(); save();
 $('enter').disabled = false; $('enter').textContent = 'Vstoupit';
-const enter = () => { if (started) return; started = true; $('intro').classList.add('off'); setTimeout(() => { $('intro').hidden = true; }, 700); $('enter').blur(); syncUI(); if (!data.settings.guide) startGuide(); };
+const enter = () => { if (started) return; started = true; sound.volumes(data.settings.sound, data.settings.music); sound.start(); $('intro').classList.add('off'); setTimeout(() => { $('intro').hidden = true; }, 700); $('enter').blur(); syncUI(); if (!data.settings.guide) startGuide(); };
 $('enter').onclick = () => { enter(); if (!isTouch && !guide.on) lock(); };
 requestAnimationFrame(tick);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.pametovySvet = { terrainY, resolve, sit, stand, viewSpot, groundY, rememberHere, me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
+window.pametovySvet = { sound, indoors, terrainY, resolve, sit, stand, viewSpot, groundY, rememberHere, me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
 })();

@@ -29,6 +29,7 @@ Pak otevři `http://localhost:8000`. Pro mobil a tablet soubory nahraj na libovo
 - `index.html`, `style.css`: rozhraní
 - `app.js`: svět, pohyb, nástěnky, průlet a ukládání (obsah je v úvodním komentáři)
 - `houses.js`: domy, nábytek a místa v nich i v krajině
+- `sound.js`: zvuky přírody, kroky, oheň a hudba, vše generované bez nahrávek
 - `sw.js`, `manifest.json`, `icons/`: PWA; po úpravě souborů zvyš verzi `CACHE` v `sw.js`
 
 Uložená data mají klíč `mujPametovySvet.v1`; data z první verze se načtou beze změny.
