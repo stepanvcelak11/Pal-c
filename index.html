@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="app">
 <canvas id="scene" aria-label="3D svět s nástěnkami"></canvas>
 
 <!-- Zaměřovací bod a název nástěnky, na kterou se díváš -->
@@ -33,7 +34,13 @@
 
 <!-- Dotykové ovládání -->
 <div id="joy" class="glass" hidden><i></i></div>
-<button id="act" class="glass btn" hidden>Otevřít nástěnku</button>
+<div id="acts" hidden></div>
+
+<!-- Průvodce prvním spuštěním -->
+<div id="guide" class="glass" role="status" hidden>
+  <small id="gNum"></small><b id="gTitle"></b><p id="gText"></p>
+  <div class="row"><button id="gNext" class="btn pri">Další</button><button id="gSkip" class="btn">Přeskočit návod</button></div>
+</div>
 
 <!-- Lišta průletu -->
 <div id="tour" class="glass" hidden>
@@ -55,6 +62,7 @@
     <button class="ico" id="pClose" aria-label="Zavřít nástěnku"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" class="ln"/></svg></button>
   </header>
   <div class="body">
+    <div id="pActs" class="row"></div>
     <div id="pRoute" class="row"></div>
     <form id="pForm" hidden>
       <input id="fTitle" maxlength="80" placeholder="Nadpis" aria-label="Nadpis">
@@ -72,8 +80,10 @@
   <header><h2 class="grow">Menu</h2>
     <button class="ico" id="mClose" aria-label="Zavřít menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" class="ln"/></svg></button></header>
   <div class="body">
+    <section><button id="mHelp" class="btn wide">Jak to funguje</button></section>
     <section><h3>Denní doba</h3><div id="mTime" class="seg"></div></section>
     <section><h3>Rychlý přesun</h3><div id="mTeleport" class="stack"></div></section>
+    <section><h3>Místa s poznámkami</h3><p>Klepnutím se k místu přeneseš.</p><div id="mPlaces" class="stack"></div></section>
     <section><h3>Trasa průletu</h3>
       <ol id="mRoute"></ol>
       <select id="mAdd" aria-label="Přidat nástěnku do trasy"></select>
@@ -82,6 +92,7 @@
     </section>
     <section><h3>Názvy domů</h3><div id="mNames" class="stack"></div></section>
     <section><h3>Ovládání a obraz</h3>
+      <label class="check"><input id="mMarks" type="checkbox"> Ukazovat tečky u prázdných míst</label>
       <label>Citlivost rozhlížení<input id="mSens" type="range" min="0.4" max="2" step="0.1"></label>
       <label>Kvalita obrazu<select id="mQuality"><option value="auto">Automaticky</option><option value="low">Úsporná (plynulejší)</option><option value="high">Vysoká</option></select></label>
       <div class="row"><button id="mFull" class="btn">Celá obrazovka</button><button id="mInstall" class="btn" hidden>Nainstalovat aplikaci</button></div>
@@ -95,7 +106,6 @@
 </aside>
 
 <div id="toast" class="glass" role="status" hidden></div>
-<dialog id="ask" class="glass"><p></p><div class="row"><button class="btn pri" value="1"></button><button class="btn" value="">Zrušit</button></div></dialog>
 <div id="fade"></div>
 
 <!-- Úvodní obrazovka -->
@@ -104,10 +114,28 @@
     <h1>Můj paměťový svět</h1>
     <p>Tři domy v krajině a nástěnky na tvoje poznámky.</p>
     <p id="help" class="dim"></p>
-    <button id="enter" class="btn pri" disabled>Připravuji krajinu…</button>
+    <div class="row"><button id="enter" class="btn pri" disabled>Připravuji krajinu…</button><button id="introHelp" class="btn">Jak to funguje</button></div>
   </div>
 </div>
+</div>
+
+<dialog id="ask"><p></p><div class="row"><button class="btn pri" value="1"></button><button class="btn" value="">Zrušit</button></div></dialog>
+<!-- Vysvětlení aplikace -->
+<dialog id="howto">
+  <h2>Jak to funguje</h2>
+  <p>Paměťový palác je stará metoda: to, co si chceš zapamatovat, uložíš v duchu na konkrétní místo. Když pak místy projdeš ve stejném pořadí, vybavíš si i to, co na nich leží. Tady ta místa opravdu vidíš.</p>
+  <h3>Ukládání</h3>
+  <p>Dojdi kamkoliv a zvol „Zapamatovat tady“. Lísteček zůstane viset ve vzduchu. Poznámky unesou i nástěnky a všechny předměty se svítící tečkou: křesla, stoly, krb, postel nebo lavičky.</p>
+  <h3>Nejlíp to drží, když</h3>
+  <ul><li>má každý dům jedno téma,</li><li>na jedno místo dáš jen jednu nebo dvě věci,</li><li>místa jdou za sebou tak, jak kolem nich opravdu procházíš.</li></ul>
+  <h3>Opakování</h3>
+  <p>V Menu si z míst poskládej trasu a spusť Průlet. U každého místa se zastaví, takže si nejdřív zkus vzpomenout a pak si lísteček přečti.</p>
+  <h3>V domech</h3>
+  <p>Každý dům má i patro: věž s dalekohledem, ložnici s balkonem a galerii knihovny. Na křesla, lavičky a houpačku si můžeš sednout, lampy zhasnout a oheň zapálit.</p>
+  <div class="row"><button id="hTour" class="btn pri">Projít krok za krokem</button><button id="hClose" class="btn">Zavřít</button></div>
+</dialog>
 <noscript>Aplikace potřebuje zapnutý JavaScript.</noscript>
+<script src="houses.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

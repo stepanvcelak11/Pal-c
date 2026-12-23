@@ -1,6 +1,6 @@
 # Můj paměťový svět
 
-Klidný 3D paměťový palác v prohlížeči: tři domy v krajině, 12 nástěnek na poznámky, volná chůze a průlet po vlastní trase. Three.js se načítá z CDN, aplikace nemá žádný build.
+Klidný 3D paměťový palác v prohlížeči: tři patrové domy v krajině, poznámky na nástěnkách, u nábytku i kdekoliv ve vzduchu, volná chůze a průlet po vlastní trase. Three.js se načítá z CDN, aplikace nemá žádný build.
 
 ## Spuštění
 
@@ -19,6 +19,8 @@ Pak otevři `http://localhost:8000`. Pro mobil a tablet soubory nahraj na libovo
 | Chůze | WASD nebo šipky, Shift rychleji | joystick vlevo dole |
 | Rozhlížení | myš po kliknutí do scény, nebo tažení | tažení prstem mimo joystick |
 | Nástěnka | kliknutí nebo E | klepnutí nebo tlačítko vpravo dole |
+| Zapamatovat tady | N | tlačítko vpravo dole |
+| Sednout si, vstát, lampa, oheň | E | tlačítko vpravo dole |
 | Menu | M | tlačítko Menu |
 | Průlet | mezerník: pauza a pokračování, WASD: zpět k chůzi | spodní lišta |
 
@@ -26,6 +28,9 @@ Pak otevři `http://localhost:8000`. Pro mobil a tablet soubory nahraj na libovo
 
 - `index.html`, `style.css`: rozhraní
 - `app.js`: svět, pohyb, nástěnky, průlet a ukládání (obsah je v úvodním komentáři)
+- `houses.js`: domy, nábytek a místa v nich i v krajině
 - `sw.js`, `manifest.json`, `icons/`: PWA; po úpravě souborů zvyš verzi `CACHE` v `sw.js`
+
+Uložená data mají klíč `mujPametovySvet.v1`; data z první verze se načtou beze změny.
 
 Poznámky jsou jen v `localStorage` daného prohlížeče. Mezi zařízeními se přenášejí přes Menu › Záloha.

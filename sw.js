@@ -1,13 +1,13 @@
 /* Service worker: po první návštěvě běží aplikace bez internetu.
    Při větší změně souborů zvyš číslo verze. */
-const CACHE = 'pametovy-svet-v1';
-const LOCAL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'pametovy-svet-v2';
+const LOCAL = ['./', 'index.html', 'style.css', 'app.js', 'houses.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 // Stejné adresy a stejné pořadí jako v app.js
 const THREE_CDN = ['https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js', 'https://unpkg.com/three@0.170.0/build/three.module.min.js'];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
-  await c.addAll(LOCAL);
+  await c.addAll(LOCAL.map(u => new Request(u, { cache: 'reload' })));
   for (const u of THREE_CDN) { try { await c.add(u); break; } catch { /* zkusí se další CDN */ } }
   await self.skipWaiting();
 })()));

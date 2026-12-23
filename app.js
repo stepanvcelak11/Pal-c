@@ -1,21 +1,29 @@
 /* Můj paměťový svět
-   Obsah: 1 data · 2 načtení Three.js · 3 textury a materiály · 4 terén · 5 stavebnice domů
-          6 domy · 7 příroda · 8 obloha a denní doba · 9 nástěnky · 10 pohyb a kolize
+   Obsah: 1 data · 2 načtení Three.js · 3 textury a materiály · 4 terén · 5 a 6 domy (houses.js)
+          7 příroda · 8 obloha a denní doba · 9 nástěnky · 10 pohyb a kolize
           11 průlet · 12 panely a menu · 13 vstup · 14 smyčka */
 (async () => {
 'use strict';
 const $ = id => document.getElementById(id);
+const { sin, cos, tan, abs, min, max, hypot, floor, PI, atan2, exp, round, sqrt } = Math;
 
 /* ───────────── 1. DATA ───────────── */
 const KEY = 'mujPametovySvet.v1';
 const COLORS = ['#f7e3a1', '#f5c9a6', '#efb9b4', '#c9d8ae', '#b5d3de', '#d3c4e3'];
 const COLOR_NAMES = ['žlutá', 'broskvová', 'růžová', 'zelená', 'modrá', 'fialová'];
 const HOUSES = { geo: 'Geodézie a prostor', obyvak: 'Klidná pracovna', knihovna: 'Knihovna' };
-const BOARDS = { // výchozí názvy; umístění je v části 6
+const BOARDS = { // výchozí názvy; umístění je v houses.js
   g1: ['geo', 'Základy oboru'], g2: ['geo', 'Výpočty'], g3: ['geo', 'Malá tabule'], g4: ['geo', 'Terasa do údolí'],
   o1: ['obyvak', 'Plány a výlety'], o2: ['obyvak', 'Nad pracovním stolem'], o3: ['obyvak', 'U krbu'], o4: ['obyvak', 'Veranda'],
   k1: ['knihovna', 'Konec chodby'], k2: ['knihovna', 'Mezi regály'], k3: ['knihovna', 'Stůl s kartami'], k4: ['knihovna', 'Čtenářský kout'],
+  // místa bez nástěnky: lístečky se vznášejí ve vzduchu
+  gp1: ['geo', 'Stůl s přístrojem'], gp2: ['geo', 'Lavice pod oknem'], gp3: ['geo', 'Kamna'], gp4: ['geo', 'Lavička na terase'], gp5: ['geo', 'Věšák s batohem'], gp6: ['geo', 'Mapovna ve věži'], gp7: ['geo', 'Dalekohled'], gp8: ['geo', 'Vrchol věže'], gp9: ['geo', 'Houpací křeslo'],
+  op1: ['obyvak', 'Křeslo u krbu'], op2: ['obyvak', 'Krb'], op3: ['obyvak', 'Pohovka'], op4: ['obyvak', 'Pracovní stůl'], op5: ['obyvak', 'Jídelní stůl'], op6: ['obyvak', 'Knihovnička'], op7: ['obyvak', 'Postel'], op8: ['obyvak', 'Noční stolek'], op9: ['obyvak', 'Komoda'], op10: ['obyvak', 'Křeslo v podkroví'], op11: ['obyvak', 'Balkon'], op12: ['obyvak', 'Stojací lampa'],
+  kp1: ['knihovna', 'Okenní lavice'], kp2: ['knihovna', 'Křeslo vlevo u okna'], kp3: ['knihovna', 'Křeslo vpravo u okna'], kp4: ['knihovna', 'Glóbus'], kp5: ['knihovna', 'Regál u vchodu'], kp6: ['knihovna', 'Křeslo na galerii'], kp7: ['knihovna', 'Regál na galerii'],
+  vp1: ['venku', 'Lavička na vyhlídce'], vp2: ['venku', 'Ohniště'], vp3: ['venku', 'Rozcestník'], vp4: ['venku', 'Zahradní houpačka'], vp5: ['venku', 'Lavička pod dubem'], vp6: ['venku', 'Studna'],
 };
+const regionName = k => data.houses[k] || 'Krajina';
+const known = (d, id) => Object.hasOwn(d.boards, id);
 const TIMES = { rano: 'Ráno', zapad: 'Západ slunce', vecer: 'Večer' };
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3];
 const PAUSES = [0, 2, 3, 5, 8, 15, 30]; // 0 = čekat na uživatele
@@ -24,13 +32,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 function defaults() {
   const n = (title, text, c) => ({ id: uid(), title, text, color: COLORS[c] });
   const d = { version: 1, houses: { ...HOUSES }, boards: {}, route: ['g1', 'g4', 'o1', 'o3', 'k2', 'k3'],
-    settings: { time: 'zapad', speed: 1, pause: 3, sens: 1, quality: 'auto' } };
+    settings: { time: 'zapad', speed: 1, pause: 3, sens: 1, quality: 'auto', marks: true, guide: false }, off: [] };
   for (const id in BOARDS) d.boards[id] = { name: BOARDS[id][1], notes: [] };
   d.boards.g1.notes.push(n('Úhlové míry', 'Plný kruh = 400 gon = 360°\n1 gon = 0,9°', 0), n('Směrník', 'tan σ = Δy / Δx\n(pozor na kvadrant)', 4));
   d.boards.g4.notes.push(n('Nivelace', 'Převýšení h = z − p\n(čtení vzad − čtení vpřed)', 3));
   d.boards.o1.notes.push(n('Víkendový výlet', 'Rozhledna, termoska, mapa.\nVyrazit před osmou.', 1), n('Kniha na zimu', 'Číst každý večer aspoň deset stran.', 5));
   d.boards.o3.notes.push(n('Nápad u krbu', 'Vyzkoušet nový recept na chleba.', 2));
   d.boards.k2.notes.push(n('serendipity', 'šťastná náhoda, nečekaný objev', 4), n('der Ausblick', 'výhled, vyhlídka', 0));
+  d.boards.op1.notes.push(n('Večerní rituál', 'Čaj, deka a dvacet stran.', 1));
   d.boards.k3.notes.push(n('Paměťový palác', 'Každé místo nese jednu myšlenku. Projdi místa v pořadí a vybavíš si je.', 3));
   return d;
 }
@@ -38,19 +47,27 @@ function defaults() {
 function sanitize(raw) {
   if (!raw || typeof raw !== 'object' || !raw.boards || typeof raw.boards !== 'object') return null;
   const d = defaults(), s = (v, max, alt) => typeof v === 'string' && v.trim() ? v.slice(0, max) : alt;
+  const clean = L => (Array.isArray(L) ? L : []).filter(x => x && typeof x === 'object').map(x => ({ id: uid(), title: s(x.title, 80, ''), text: s(x.text, 600, ''), color: COLORS.includes(x.color) ? x.color : COLORS[0] }));
   for (const h in HOUSES) d.houses[h] = s(raw.houses?.[h], 40, HOUSES[h]);
   for (const id in BOARDS) {
     const b = raw.boards[id] || {};
-    d.boards[id] = { name: s(b.name, 40, BOARDS[id][1]), notes: (Array.isArray(b.notes) ? b.notes : []).filter(x => x && typeof x === 'object').map(x => ({
-      id: uid(), title: s(x.title, 80, ''), text: s(x.text, 600, ''), color: COLORS.includes(x.color) ? x.color : COLORS[0] })) };
+    d.boards[id] = { name: s(b.name, 40, BOARDS[id][1]), notes: clean(b.notes) };
   }
-  d.route = [...new Set(Array.isArray(raw.route) ? raw.route : [])].filter(id => Object.hasOwn(BOARDS, id));
+  // vlastní místa, která si uživatel založil kdekoliv ve světě
+  const num = (a, n) => Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v) && abs(v) < 400);
+  for (const [id, b] of Object.entries(raw.boards).slice(0, 600)) {
+    if (!/^c_[a-z0-9]+$/.test(id) || !b || !num(b.at, 3) || !num(b.from, 3)) continue;
+    d.boards[id] = { name: s(b.name, 40, 'Moje místo'), notes: clean(b.notes), region: Object.hasOwn(HOUSES, b.region) ? b.region : 'venku', at: b.at, from: b.from };
+  }
+  if (Array.isArray(raw.off)) d.off = raw.off.filter(id => Object.hasOwn(BOARDS, id));
+  d.route = [...new Set(Array.isArray(raw.route) ? raw.route : [])].filter(id => known(d, id));
   const r = raw.settings || {}, q = d.settings;
   if (Object.hasOwn(TIMES, r.time)) q.time = r.time;
   if (SPEEDS.includes(r.speed)) q.speed = r.speed;
   if (PAUSES.includes(r.pause)) q.pause = r.pause;
   if (r.sens >= 0.4 && r.sens <= 2) q.sens = +r.sens;
   if (['auto', 'low', 'high'].includes(r.quality)) q.quality = r.quality;
+  q.marks = r.marks !== false; q.guide = r.guide === true;
   return d;
 }
 let data;
@@ -91,7 +108,6 @@ camera.rotation.order = 'YXZ';
 let seed = 7;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const rr = (a, b) => a + (b - a) * rnd();
-const { sin, cos, tan, abs, min, max, hypot, floor, PI, atan2, exp, round } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -177,13 +193,20 @@ const TEX = {
     }
   }), false),
 };
+/** Normálová mapa spočítaná ze světlosti textury; dává povrchům reliéf. */
+function relief(tex, k) {
+  const c = tex.image, w = c.width, h = c.height, src = c.getContext('2d').getImageData(0, 0, w, h).data, L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = (src[i * 4] + src[i * 4 + 1] + src[i * 4 + 2]) / 765;
+  const t = new THREE.CanvasTexture(canvas(w, h, x => { const im = x.createImageData(w, h), d = im.data; for (let j = 0; j < h; j++) { const a = ((j + h - 1) % h) * w, b = ((j + 1) % h) * w; for (let i = 0; i < w; i++) { const l = (i + w - 1) % w, r = (i + 1) % w, dx = (L[j * w + l] - L[j * w + r]) * k, dy = (L[b + i] - L[a + i]) * k, n = 1 / sqrt(dx * dx + dy * dy + 1), o = (j * w + i) * 4; d[o] = (dx * n * .5 + .5) * 255; d[o + 1] = (dy * n * .5 + .5) * 255; d[o + 2] = (n * .5 + .5) * 255; d[o + 3] = 255; } } x.putImageData(im, 0, 0); }));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tex.anisotropy; return t;
+}
+const NRM = { planks: relief(TEX.planks, 2.2), grain: relief(TEX.grain, 1.5), plaster: relief(TEX.plaster, 1.6), stone: relief(TEX.stone, 3), shingle: relief(TEX.shingle, 3), fabric: relief(TEX.fabric, 2.2), gravel: relief(TEX.gravel, 2.6), ground: relief(TEX.ground, 1.5) };
 const corkCanvas = canvas(512, 512, (x, w, h) => {
   x.fillStyle = '#b98a58'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 9000; i++) { const v = rr(.62, 1.22), r = rr(.8, 3.6); x.fillStyle = `rgba(${190 * v | 0},${140 * v | 0},${88 * v | 0},.55)`; x.beginPath(); x.ellipse(rnd() * w, rnd() * h, r, r * rr(.5, 1), rnd() * 3, 0, 7); x.fill(); }
 });
 
 // Společné uniformy: mlha se na obzoru barví podle směru ke slunci stejně jako obloha, takže kopce plynule splývají s nebem.
-const U = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(-1, .2, 0) }, uWarm: { value: new THREE.Vector3() }, uCool: { value: new THREE.Vector3() }, uMist: { value: .6 } };
+const U = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(-1, .2, 0) }, uWarm: { value: new THREE.Vector3() }, uCool: { value: new THREE.Vector3() }, uMist: { value: .6 }, uLamp: { value: new THREE.Vector3() } };
 const HORIZON = `uniform vec3 uSun,uWarm,uCool;
 vec3 horizon(vec3 d){float s=dot(normalize(d.xz+1e-4),normalize(uSun.xz))*.5+.5;return mix(uCool,uWarm,s*s*s);}`;
 const FOG = `float fogF=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
@@ -201,13 +224,29 @@ function hook(mat, name = 'base', edit) {
   return mat;
 }
 const lam = (o, name, edit) => hook(new THREE.MeshLambertMaterial(o), name, edit);
+// Materiál domů: v místnostech tlumí denní světlo, ztmavuje kouty a přidává odraz lamp (levná náhrada globálního osvětlení).
+const roomShade = s => {
+  s.vertexShader = 'attribute vec3 aR0,aR1;varying vec3 vL,vNL,vR0,vR1;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;vNL=normal;vR0=aR0;vR1=aR1;');
+  s.fragmentShader = 'varying vec3 vL,vNL,vR0,vR1;uniform vec3 uLamp;\n' + s.fragmentShader.replace('#include <aomap_fragment>', `{
+    vec3 w=1.-abs(normalize(vNL));vec3 e=w*(exp(-max(vL-vR0,0.)*2.6)+exp(-max(vR1-vL,0.)*2.6));e=min(e,1.);
+    float ao=(1.-.5*e.x)*(1.-.55*e.y)*(1.-.5*e.z);float ins=step(vR1.x,500.);
+    reflectedLight.indirectDiffuse*=ao*mix(1.,.72,ins);reflectedLight.indirectDiffuse+=ins*uLamp*diffuseColor.rgb*ao;reflectedLight.directDiffuse*=mix(1.,ao,.4);}`);
+};
+const std = (k, rough, n = 1, o = {}) => hook(new THREE.MeshStandardMaterial({ map: TEX[k] || null, normalMap: NRM[k] || null, normalScale: new THREE.Vector2(n, n), roughness: rough, metalness: 0, vertexColors: true, ...o }), 'room', roomShade);
+const NOISE = `float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}`;
+const SK = { uTop: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uDisc: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uStars: { value: 0 }, uGlow: { value: 1 } };
+const SKYF = `uniform vec3 uTop,uMid,uDisc,uCloud;uniform float uGlow;
+vec3 sky(vec3 d){float y=max(d.y,0.);vec3 c=mix(horizon(d),uMid,smoothstep(0.,.24,y));c=mix(c,uTop,smoothstep(.14,.8,y));
+  float s=max(dot(d,normalize(uSun)),0.);return c+uDisc*uGlow*(pow(s,7.)*.16+pow(s,60.)*.2);}`;
 const M = {
-  planks: lam({ map: TEX.planks, vertexColors: true }), grain: lam({ map: TEX.grain, vertexColors: true }),
-  plaster: lam({ map: TEX.plaster, vertexColors: true }), stone: lam({ map: TEX.stone, vertexColors: true }),
-  shingle: lam({ map: TEX.shingle, vertexColors: true }), fabric: lam({ map: TEX.fabric, vertexColors: true }),
-  flat: lam({ vertexColors: true }),
-  glass: hook(new THREE.MeshBasicMaterial({ color: 0xbfd4dd, transparent: true, opacity: .1, depthWrite: false })),
-  glow: hook(new THREE.MeshBasicMaterial({ vertexColors: true })), // stínidla lamp, jas řídí denní doba
+  planks: std('planks', .74), floor: std('planks', .42, .7), grain: std('grain', .58, .8), plaster: std('plaster', .95, .8), stone: std('stone', .88, 1.3), shingle: std('shingle', .85, 1.4), fabric: std('fabric', 1, .9),
+  flat: std('', .6), metal: std('', .3),
+  glow: hook(new THREE.MeshBasicMaterial({ vertexColors: true })),
+  // Sklo odráží stejnou oblohu, jakou je vidět nad krajinou
+  glass: new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { ...U, ...SK },
+    vertexShader: 'varying vec3 vN,vV;void main(){vec4 w=modelMatrix*vec4(position,1.);vN=mat3(modelMatrix)*normal;vV=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: `varying vec3 vN,vV;${HORIZON}${SKYF}void main(){vec3 v=normalize(vV),n=normalize(vN);float c=abs(dot(v,n));vec3 r=reflect(v,n);r.y=abs(r.y);gl_FragColor=vec4(sky(r),.05+.6*pow(1.-c,3.));}` }),
 };
 
 /* ───────────── 4. TERÉN ───────────── */
@@ -289,294 +328,24 @@ const terrain = (() => {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, lam({ vertexColors: true }, 'terrain', s => {
-    Object.assign(s.uniforms, { tG: { value: TEX.ground }, tP: { value: TEX.gravel }, tM: { value: maskTex } });
+    Object.assign(s.uniforms, { tG: { value: TEX.ground }, tP: { value: TEX.gravel }, tM: { value: maskTex }, tNG: { value: NRM.ground }, tNP: { value: NRM.gravel } });
     s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
-    s.fragmentShader = 'varying vec3 vW;uniform sampler2D tG,tP,tM;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = 'varying vec3 vW;uniform sampler2D tG,tP,tM,tNG,tNP;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float g1=texture2D(tG,vW.xz*.37).r, g2=texture2D(tG,vW.xz*.061+.3).r, g3=texture2D(tG,vW.zx*.013).r;
       vec3 gravel=texture2D(tP,vW.xz*.42).rgb;
       float mk=texture2D(tM,vW.xz/${MASK_W}.+.5).r;
       mk=smoothstep(.3,.72,mk+(g2-.55)*.5+(g1-.55)*.35);
       diffuseColor.rgb*=.35+g1*.75+(g2-.5)*.7+(g3-.5)*.5;
-      diffuseColor.rgb=mix(diffuseColor.rgb,gravel*(.62+g2*.5),mk);`);
+      diffuseColor.rgb=mix(diffuseColor.rgb,gravel*(.62+g2*.5),mk);`).replace('#include <normal_fragment_maps>', `vec3 nA=texture2D(tNG,vW.xz*.37).xyz*2.-1.,nB=texture2D(tNP,vW.xz*.42).xyz*2.-1.;vec2 nn=mix(nA.xy*.55,nB.xy*.95,mk)*exp(-length(vViewPosition)*.03);
+      normal=normalize(normal+(viewMatrix*vec4(nn.x,0.,-nn.y,0.)).xyz);`);
   }));
   m.receiveShadow = true; scene.add(m); return m;
 })();
 
-/* ───────────── 5. STAVEBNICE DOMŮ ───────────── */
-const colliders = [];            // stromy a kameny: {x, z, r}
-class House {
-  constructor(key) {
-    Object.assign(this, B[key]); this.key = key; this.y = this.h + .3; // podlaha 30 cm nad terénem
-    this.parts = {}; this.boxes = []; this.floors = []; this.nodes = {}; this.links = []; this.boards = [];
-    this.group = new THREE.Group(); this.group.position.set(this.x, this.y, this.z); this.group.rotation.y = this.rot; scene.add(this.group);
-    this.m = new THREE.Matrix4();
-  }
-  /** Díly uvnitř fn se kreslí v soustavě posunuté na (x,y,z) a natočené o ry. */
-  at(x, y, z, ry, fn) { const old = this.m; this.m = old.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); fn(); this.m = old; }
-  add(mat, color, g) {
-    if (g.index) g = g.toNonIndexed();
-    g.applyMatrix4(this.m);
-    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); (this.parts[mat] ||= []).push(g);
-  }
-  /** Kvádr; y je spodní hrana. UV v metrech, u hranolů běží léta dřeva podél delší strany. */
-  box(mat, color, x, y, z, w, h, d, o = {}) {
-    const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    const s = mat === 'fabric' ? 3 : mat === 'stone' || mat === 'shingle' ? .62 : mat === 'plaster' ? .5 : 1, ou = mat === 'grain' ? rnd() : 0, ov = mat === 'grain' ? rnd() : 0;
-    for (let i = 0; i < 24; i++) {
-      const [a, b] = dims[i >> 2]; let u = uv.getX(i) * a, v = uv.getY(i) * b;
-      if (o.swap || (mat === 'grain' && b > a)) [u, v] = [v, u];
-      uv.setXY(i, u * s + ou, v * s + ov);
-    }
-    if (o.rx) g.rotateX(o.rx); if (o.rz) g.rotateZ(o.rz); if (o.ry) g.rotateY(o.ry);
-    g.translate(x, y + h / 2, z); this.add(mat, color, g);
-  }
-  cyl(mat, color, x, y, z, r1, r2, h, o = {}) { const g = new THREE.CylinderGeometry(r1, r2, h, o.seg || 12, 1, !!o.open); if (o.rx) g.rotateX(o.rx); if (o.rz) g.rotateZ(o.rz); g.translate(x, y + h / 2, z); this.add(mat, color, g); }
-  ball(mat, color, x, y, z, r, sy = 1) { const g = new THREE.SphereGeometry(r, 12, 8); g.scale(1, sy, 1); g.translate(x, y, z); this.add(mat, color, g); }
-  /** Překážka (obdélník půdorysu); tall = zakrývá výhled na nástěnku. */
-  solid(x0, x1, z0, z1, tall = false) {
-    const p = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(this.m)), X = p.map(v => v.x), Z = p.map(v => v.z);
-    this.boxes.push({ x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), tall });
-  }
-  floor(x0, x1, z0, z1, y = 0) { this.floors.push({ x0, x1, z0, z1, y }); }
-  /** Zeď podél osy x nebo z s otvory [{a,b,y0,y1,glass}]; out = strana venku (+1/−1). */
-  wall(dir, at, from, to, h, out, outer, inner, holes = [], y = 0) {
-    const t = .24, X = dir === 'x';
-    if (X) { from -= t / 2; to += t / 2; } else { from += t / 2; to -= t / 2; }
-    const bx = (mat, c, a, b, y0, y1, off, th, o) => { if (b - a < .005 || y1 - y0 < .005) return; X ? this.box(mat, c, (a + b) / 2, y0, at + off, b - a, y1 - y0, th, o) : this.box(mat, c, at + off, y0, (a + b) / 2, th, y1 - y0, b - a, o); };
-    const piece = (a, b, y0, y1) => { bx(...outer, a, b, y0, y1, out * t / 4, t / 2); bx(...inner, a, b, y0, y1, -out * t / 4, t / 2); };
-    const col = (a, b) => { if (b - a > .01) X ? this.solid(a, b, at - t / 2, at + t / 2, true) : this.solid(at - t / 2, at + t / 2, a, b, true); };
-    let p = from, cs = from; const trim = '#8a6242';
-    for (const o of [...holes].sort((m, n) => m.a - n.a)) {
-      piece(p, o.a, y, y + h); piece(o.a, o.b, y, o.y0); piece(o.a, o.b, o.y1, y + h);
-      const f = t + .07, c = o.trim || trim;
-      bx('grain', c, o.a - .05, o.a + .04, max(o.y0 - .05, 0), o.y1 + .05, 0, f); bx('grain', c, o.b - .04, o.b + .05, max(o.y0 - .05, 0), o.y1 + .05, 0, f);
-      bx('grain', c, o.a - .05, o.b + .05, o.y1 - .04, o.y1 + .06, 0, f + .02);
-      if (o.y0 > .02) bx('grain', c, o.a - .1, o.b + .1, o.y0 - .06, o.y0 + .03, 0, f + .12);
-      if (o.y0 < .1 && !o.glass) { col(cs, o.a); cs = o.b; }
-      if (o.glass) {
-        const n = max(1, round((o.b - o.a) / .95));
-        for (let i = 1; i < n; i++) { const u = lerp(o.a, o.b, i / n); bx('grain', c, u - .025, u + .025, o.y0, o.y1, 0, .07); }
-        if (o.y1 - o.y0 > 1.7) bx('grain', c, o.a, o.b, lerp(o.y0, o.y1, .7) - .025, lerp(o.y0, o.y1, .7) + .025, 0, .07);
-        bx('glass', '#fff', o.a, o.b, o.y0, o.y1, 0, .012);
-      }
-      p = o.b;
-    }
-    piece(p, to, y, y + h); col(cs, to);
-  }
-  /** Sedlová střecha s hřebenem podél x, nebo (turn) podél z; včetně štítů. */
-  gable(x0, x1, z0, z1, ye, yr, over, color, inner, gables, turn = false) {
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, lx = (turn ? z1 - z0 : x1 - x0), lz = (turn ? x1 - x0 : z1 - z0);
-    this.at(cx, 0, cz, turn ? PI / 2 : 0, () => {
-      const a = atan2(yr - ye, lz / 2), L = (lz / 2 + over) / cos(a);
-      for (const s of [1, -1]) for (const [mat, c, th, off, sw] of [['shingle', color, .1, .13, 0], ['planks', inner, .06, .05, 0]]) {
-        const dy = -sin(a) * L / 2 + cos(a) * off, dz = s * (cos(a) * L / 2 + sin(a) * off);
-        this.box(mat, c, 0, yr + dy - th / 2, dz, lx + over * 1.6, th, L, { rx: s * a, swap: sw });
-      }
-      this.box('grain', '#6d4a31', 0, yr - .1, 0, lx + over * 1.6, .16, .14);
-      for (const gx of gables) { // štíty na zadaných x (relativně ke středu)
-        const s = new THREE.Shape([new THREE.Vector2(-lz / 2 - .12, ye - .02), new THREE.Vector2(lz / 2 + .12, ye - .02), new THREE.Vector2(0, yr + .04)]);
-        const g = new THREE.ExtrudeGeometry(s, { depth: .22, bevelEnabled: false }); g.rotateY(PI / 2); g.translate(gx.at - .11, 0, 0); this.add(gx.mat, gx.color, g);
-      }
-      for (let i = 0, n = round(lx / 1.8); i <= n; i++) this.box('grain', '#7a5437', lerp(-lx / 2 + .25, lx / 2 - .25, i / n), ye - .1, 0, .13, .18, lz);
-    });
-  }
-  /** Měkké ztmavení v koutech podlahy místo drahého výpočtu okluze. */
-  contact(x0, x1, z0, z1, y = .012) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), House.ao); m.rotation.x = -PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); this.group.add(m);
-  }
-  rail(x0, z0, x1, z1) {
-    const L = hypot(x1 - x0, z1 - z0), n = max(1, round(L / 1.6)), X = abs(x1 - x0) > abs(z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    for (let i = 0; i <= n; i++) this.box('grain', '#8a6242', lerp(x0, x1, i / n), 0, lerp(z0, z1, i / n), .09, .98, .09);
-    this.box('grain', '#9a7050', cx, .98, cz, X ? L + .14 : .14, .05, X ? .14 : L + .14);
-    for (const y of [.32, .64]) this.box('grain', '#8a6242', cx, y, cz, X ? L : .035, .05, X ? .035 : L);
-    this.solid(min(x0, x1) - .06, max(x0, x1) + .06, min(z0, z1) - .06, max(z0, z1) + .06);
-  }
-  deck(x0, x1, z0, z1, color = '#a77f58') { // terasa na sloupcích
-    this.box('planks', color, (x0 + x1) / 2, -.1, (z0 + z1) / 2, x1 - x0, .1, z1 - z0); this.floor(x0, x1, z0, z1);
-    this.box('grain', '#5f4531', (x0 + x1) / 2, -.34, (z0 + z1) / 2, x1 - x0 - .1, .24, z1 - z0 - .1);
-    for (const x of [x0 + .2, x1 - .2]) for (const z of [z0 + .2, z1 - .2]) this.box('stone', '#a39a8c', x, -2.6, z, .34, 2.3, .34);
-  }
-  base(x0, x1, z0, z1, floorMat, floorColor) {
-    this.box('stone', '#a89e90', (x0 + x1) / 2, -1.6, (z0 + z1) / 2, x1 - x0 + .36, 1.56, z1 - z0 + .36);
-    this.box(floorMat, floorColor, (x0 + x1) / 2, -.1, (z0 + z1) / 2, x1 - x0 + .2, .1, z1 - z0 + .2); this.floor(x0, x1, z0, z1); this.contact(x0, x1, z0, z1);
-  }
-  step(x, z, w, d) { this.box('stone', '#b3a999', x, -.6, z, w, .45, d); this.floor(x - w / 2, x + w / 2, z - d / 2, z + d / 2, -.15); }
-  board(id, x, y, z, ry, w, h, link, o = {}) { this.boards.push({ id, house: this, x, y, z, ry, w, h, link, kind: 'cork', vd: 2.6, ...o }); }
-  node(id, x, z, ...to) { this.nodes[id] = [x, z]; for (const t of to) this.links.push([id, t]); }
-  lamp(x, y, z, color, power, dist) { const l = new THREE.PointLight(color, 0, dist, 1.7); l.position.set(x, y, z); l.userData.power = power; this.group.add(l); lamps.push(l); return l; }
-  finish() {
-    for (const mat in this.parts) {
-      const list = this.parts[mat], n = list.reduce((s, g) => s + g.attributes.position.count, 0), out = new THREE.BufferGeometry();
-      for (const [k, sz] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) { const a = new Float32Array(n * sz); let o = 0; for (const g of list) { a.set(g.attributes[k].array, o); o += g.attributes[k].array.length; } out.setAttribute(k, new THREE.BufferAttribute(a, sz)); }
-      const me = new THREE.Mesh(out, M[mat]); me.castShadow = mat !== 'glass' && mat !== 'glow'; me.receiveShadow = mat !== 'glass'; if (mat === 'glass') me.renderOrder = 2; this.group.add(me); list.forEach(g => g.dispose());
-    }
-    this.parts = {};
-  }
-}
-const lamps = [];
-House.ao = hook(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: texture(canvas(256, 256, (x, w) => {
-  const im = x.createImageData(w, w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const d = min(i, j, w - 1 - i, w - 1 - j) / w; im.data[(j * w + i) * 4 + 3] = 150 * exp(-d * 17); } x.putImageData(im, 0, 0);
-}), false) }));
-
-// Nábytek (stojí v počátku, čelem k +z)
-const F = {
-  table(h, w, d, c = '#96683f', H = .74) { h.box('grain', c, 0, H - .05, 0, w, .05, d); for (const x of [-1, 1]) for (const z of [-1, 1]) h.box('grain', c, x * (w / 2 - .07), 0, z * (d / 2 - .07), .07, H - .05, .07); h.box('grain', c, 0, H - .14, 0, w - .16, .09, d - .16); h.solid(-w / 2, w / 2, -d / 2, d / 2); },
-  chair(h, c = '#8a5f3c', s = '#7d8a78') { for (const x of [-.2, .2]) { h.box('grain', c, x, 0, .2, .045, .44, .045); h.box('grain', c, x, 0, -.2, .045, .92, .045); } h.box('grain', c, 0, .42, 0, .46, .04, .46); h.box('fabric', s, 0, .46, 0, .42, .05, .42); h.box('grain', c, 0, .62, -.2, .4, .1, .03); h.box('grain', c, 0, .8, -.2, .4, .1, .03); h.solid(-.24, .24, -.24, .24); },
-  sofa(h, w, c) { h.box('fabric', c, 0, .14, 0, w, .26, .9); h.box('fabric', c, 0, .4, -.36, w, .46, .2, { rx: -.12 }); for (const s of [-1, 1]) { h.box('fabric', c, s * (w / 2 - .1), .14, 0, .2, .5, .92); for (const z of [-.36, .36]) h.box('grain', '#5d4029', s * (w / 2 - .12), 0, z, .06, .14, .06); }
-    const n = max(1, round((w - .4) / .75)), cw = (w - .42) / n; for (let i = 0; i < n; i++) h.box('fabric', c, -w / 2 + .21 + cw * (i + .5), .4, .06, cw - .02, .14, .74); h.solid(-w / 2, w / 2, -.5, .46); },
-  pillow(h, c, x, y, z, ry, rx = -.35) { h.box('fabric', c, x, y, z, .44, .42, .14, { rx, ry }); },
-  shelf(h, w, H, rows, fill = .85) {
-    const c = '#8d6240', d = .32; h.box('grain', '#6f4c31', 0, 0, -d / 2 + .015, w, H, .03);
-    for (const s of [-1, 1]) h.box('grain', c, s * (w / 2 - .02), 0, 0, .04, H, d);
-    for (let r = 0; r <= rows; r++) h.box('grain', c, 0, r === rows ? H - .04 : .06 + r * (H - .1) / rows, 0, w - .06, .035, d - .01);
-    const pal = ['#7b3f34', '#3f5a5e', '#a98a55', '#5d6b48', '#c9b99a', '#4a4159', '#8f5b3c', '#2f4152', '#b56d4d', '#d8cdb8'], sh = (H - .1) / rows;
-    for (let r = 0; r < rows; r++) for (let x = -w / 2 + .06; x < w / 2 - .12;) {
-      const bw = rr(.025, .06), bh = min(sh - .08, rr(.19, .29));
-      if (rnd() > fill) { x += rr(.1, .35); continue; }
-      h.box('flat', pal[floor(rnd() * pal.length)], x + bw / 2, .095 + r * sh, .01 + rr(-.02, .02), bw - .003, bh, .2); x += bw;
-    }
-    h.solid(-w / 2, w / 2, -d / 2, d / 2, H > 1.5);
-  },
-  rug(h, w, d, c, c2) { h.box('fabric', c, 0, 0, 0, w, .018, d); h.box('fabric', c2, 0, .001, 0, w - .24, .02, d - .24); h.box('fabric', c, 0, .002, 0, w - .4, .022, d - .4); },
-  floorLamp(h) { h.cyl('flat', '#40352c', 0, 0, 0, .15, .17, .03, { seg: 16 }); h.cyl('flat', '#40352c', 0, .03, 0, .014, .014, 1.45); h.cyl('glow', '#ffdca6', 0, 1.42, 0, .14, .23, .3, { seg: 18 }); h.solid(-.14, .14, -.14, .14); },
-  pendant(h, y, top) { h.cyl('flat', '#3a3029', 0, y + .24, 0, .008, .008, top - y - .24, { seg: 6 }); h.cyl('flat', '#4d5a50', 0, y + .06, 0, .05, .24, .2, { seg: 18 }); h.ball('glow', '#ffe2b0', 0, y + .06, 0, .085); },
-  plant(h, s = 1) { h.cyl('flat', '#a9694a', 0, 0, 0, .17 * s, .12 * s, .28 * s, { seg: 14 }); for (let i = 0; i < 16; i++) { const g = new THREE.ConeGeometry(.045 * s, rr(.4, .8) * s, 4); g.scale(1, 1, .3); g.translate(0, .3 * s, 0); g.rotateX(rr(.1, .85)); g.rotateY(i * 2.4); g.translate(0, .24 * s, 0); h.add('flat', ['#50703f', '#64854a', '#41603a'][i % 3], g); } },
-  books(h, n) { let y = 0; for (let i = 0; i < n; i++) { const t = rr(.025, .045); h.box('flat', ['#7b3f34', '#3f5a5e', '#c9b99a', '#5d6b48'][i % 4], 0, y, 0, rr(.2, .26), t, rr(.15, .18), { ry: rr(-.4, .4) }); y += t; } },
-  mug(h, c = '#d8cdb8') { h.cyl('flat', c, 0, 0, 0, .04, .035, .09); },
-};
-
-/* ───────────── 6. DOMY ───────────── */
-const houses = {};
-// Dům 1: dřevěný pavilon na kopci, terasa ve tvaru L s výhledem do údolí
-{
-  const h = houses.geo = new House('geo'), out = ['planks', '#a9784e'], inn = ['planks', '#d3b18a'], W = 2.7;
-  h.base(-4, 5, -3.5, 3.5, 'planks', '#b58a5f');
-  h.wall('x', -3.5, -4, 5, W, -1, out, inn);
-  h.wall('x', 3.5, -4, 5, W, 1, out, inn, [{ a: 1.5, b: 2.9, y0: 0, y1: 2.15 }, { a: -3.1, b: .6, y0: .85, y1: 2.2, glass: 1 }]);
-  h.wall('z', 5, -3.5, 3.5, W, 1, out, inn, [{ a: 1.3, b: 2.7, y0: .95, y1: 2.1, glass: 1 }]);
-  h.wall('z', -4, -3.5, 3.5, W, -1, out, inn, [{ a: -.3, b: 2.3, y0: 0, y1: 2.25 }]);
-  h.gable(-7.4, 5, -3.5, 3.5, W, 4.5, .75, '#6e6258', '#c79f75', [{ at: -2.8, mat: 'planks', color: '#a9784e' }, { at: 6.2, mat: 'planks', color: '#a9784e' }]);
-  for (const x of [-4, 5]) for (const z of [-3.5, 3.5]) h.box('grain', '#7a5437', x, 0, z, .3, W, .3);
-  // terasa
-  h.deck(-9.2, -4.1, -4.4, 6.6); h.deck(-4.1, 5.2, 3.6, 6.6);
-  for (const z of [-3.4, 3.4]) { h.box('grain', '#7a5437', -7.3, 0, z, .18, W, .18); h.solid(-7.4, -7.2, z - .1, z + .1, true); }
-  h.box('grain', '#7a5437', -7.3, W - .14, 0, .16, .18, 7);
-  h.rail(-9.1, -4.3, -9.1, 6.5); h.rail(-9.1, -4.3, -4.2, -4.3); h.rail(-9.1, 6.5, 1.1, 6.5); h.rail(3.3, 6.5, 5.1, 6.5); h.rail(5.1, 3.7, 5.1, 6.5);
-  h.step(2.2, 6.95, 2.4, .8);
-  // stůl s malým modelem totální stanice
-  h.at(4.25, 0, -2.3, -PI / 2, () => {
-    F.table(h, 1.7, .95);
-    h.at(-.35, .74, 0, .5, () => {
-      for (let i = 0; i < 3; i++) h.at(0, 0, 0, i * 2.094, () => h.box('grain', '#c99a55', 0, -.02, .1, .022, .34, .016, { rx: -.5 }));
-      h.cyl('flat', '#3c3f42', 0, .29, 0, .055, .055, .015); h.cyl('flat', '#5a5f63', 0, .305, 0, .04, .045, .02);
-      for (const s of [-1, 1]) h.box('flat', '#d9b13b', s * .042, .325, 0, .018, .13, .05);
-      h.box('flat', '#e8e3d6', 0, .325, 0, .066, .03, .055); h.cyl('flat', '#2e3134', 0, .345, 0, .024, .024, .11, { rx: PI / 2 }); h.box('flat', '#43484c', 0, .455, 0, .1, .012, .014);
-    });
-    h.at(.3, .74, .1, .2, () => { h.box('flat', '#ece3cf', 0, 0, 0, .5, .004, .36); h.box('flat', '#9db08a', 0, .001, 0, .42, .005, .28); h.box('flat', '#7fa3b0', .06, .002, 0, .05, .005, .27, { ry: .4 }); });
-    h.at(.65, .74, -.28, 0, () => F.mug(h, '#6f8a8c'));
-  });
-  // lavice pod oknem, koberec, police
-  h.box('grain', '#96683f', -1.25, .4, 3.1, 3.4, .06, .44); for (const x of [-2.7, -1.25, .2]) h.box('grain', '#7a5437', x, 0, 3.1, .07, .4, .38); h.solid(-2.95, .45, 2.85, 3.35);
-  h.box('fabric', '#8a9a84', -2.1, .46, 3.1, 1.1, .06, .4); h.at(-2.5, 0, 0, 0, () => F.pillow(h, '#c08a5a', 0, .52, 3.2, .1, .25));
-  h.at(.4, 0, .4, 0, () => F.rug(h, 2.6, 1.8, '#a9765a', '#d9c8a6'));
-  h.at(.4, 0, 0, 0, () => F.pendant(h, 2.05, 4.4));
-  // terénní detaily: výtyčka, nivelační lať, kolíky v bedýnce a dřevěná palice
-  const pole = (x, z, rz, rx, H, w, a, b, n) => { const g = 1 / n; for (let i = 0; i < n; i++) { const m = new THREE.BoxGeometry(w, H * g, w * .8); m.translate(0, H * g * (i + .5), 0); m.rotateX(rx); m.rotateZ(rz); m.translate(x, 0, z); h.add('flat', i % 2 ? a : b, m); } };
-  pole(-4.62, -3.15, -.16, 0, 2.2, .035, '#c4483a', '#efe8da', 8); pole(-4.6, -2.95, -.13, .03, 2.5, .07, '#e9dcc0', '#d8a860', 10);
-  pole(-3.4, -3.05, .13, -.03, 2, .032, '#efe8da', '#c4483a', 8);
-  h.at(-4.75, 0, 3.05, .15, () => {
-    h.box('grain', '#a77f58', 0, 0, 0, .62, .03, .36); for (const s of [-1, 1]) { h.box('grain', '#b98f63', 0, .03, s * .17, .62, .2, .02); h.box('grain', '#b98f63', s * .3, .03, 0, .02, .2, .34); }
-    for (let i = 0; i < 11; i++) h.box('grain', '#d9b98a', -.24 + (i % 6) * .095, .03, -.08 + floor(i / 6) * .15, .035, rr(.3, .4), .035, { rx: rr(-.1, .1), rz: rr(-.1, .1) });
-    h.solid(-.36, .36, -.22, .22);
-  });
-  h.at(-5.45, 0, 2.95, .7, () => { h.cyl('grain', '#b98352', 0, .02, 0, .075, .075, .2, { rz: PI / 2, seg: 14 }); h.cyl('grain', '#d9b98a', 0, -.02, .24, .016, .018, .46, { rx: PI / 2 }); });
-  // posezení na terase
-  h.at(-8.1, 0, 3.6, PI / 2 + PI, () => { h.box('grain', '#9a7050', 0, .4, 0, 1.8, .06, .5); h.box('grain', '#9a7050', 0, .62, -.27, 1.8, .22, .05, { rx: -.15 }); for (const x of [-.75, .75]) { h.box('grain', '#7a5437', x, 0, 0, .08, .4, .46); h.box('grain', '#7a5437', x, .4, -.26, .07, .42, .05, { rx: -.15 }); } h.solid(-.9, .9, -.32, .28); });
-  h.at(-8.6, 0, -3.8, 0, () => F.plant(h, 1.2)); h.solid(-8.8, -8.4, -4, -3.6);
-  h.lamp(.4, 2.0, 0, '#ffbe78', 11, 11); h.lamp(-5.8, 2.3, -.6, '#ffb56b', 6, 9);
-  h.ball('glow', '#ffe2b0', -4.25, 2.38, 0, .07); h.box('flat', '#3a3029', -4.18, 2.45, 0, .12, .04, .1);
-  h.board('g1', -2, 1.55, -3.38, 0, 1.9, 1.25, 'hub2'); h.board('g2', 1.6, 1.55, -3.38, 0, 1.9, 1.25, 'hub');
-  h.board('g3', 4.88, 1.55, .3, -PI / 2, 1.15, .85, 'hub', { kind: 'slate' }); h.board('g4', -4.12, 1.52, -1.75, -PI / 2, 1.75, 1.15, 'wOut');
-  h.node('out', ...DOOR.geo); h.node('step', 2.2, 5.3, 'out'); h.node('in', 2.2, 2.4, 'step'); h.node('hub', 1.3, .4, 'in'); h.node('hub2', -1.6, .7, 'hub');
-  h.node('wIn', -3, 1, 'hub2'); h.node('wOut', -5.6, .8, 'wIn'); h.node('sw', -6.2, 5, 'wOut', 'step');
-}
-// Dům 2: omítnutý domek s verandou, krbem a pracovním stolem
-{
-  const h = houses.obyvak = new House('obyvak'), W = 2.5, out = ['plaster', '#efe3cf'], inn = ['plaster', '#e6cfb0'];
-  h.base(-4.25, 4.25, -3.75, 3.75, 'planks', '#94623c');
-  h.wall('x', -3.75, -4.25, 4.25, W, -1, out, inn, [{ a: 1.2, b: 2.6, y0: .9, y1: 2.05, glass: 1 }]);
-  h.wall('x', 3.75, -4.25, 4.25, W, 1, out, inn, [{ a: -2.2, b: -.6, y0: .9, y1: 2.05, glass: 1 }]);
-  h.wall('z', -4.25, -3.75, 3.75, W, -1, out, inn, [{ a: .7, b: 1.9, y0: 0, y1: 2.1 }, { a: -2.9, b: -.7, y0: .75, y1: 2.05, glass: 1 }]);
-  h.wall('z', 4.25, -3.75, 3.75, W, 1, out, inn);
-  h.gable(-4.25, 4.25, -3.75, 3.75, W, 5.1, .55, '#8a4d38', '#a97a50', [{ at: -3.75, mat: 'planks', color: '#8a5f3f' }, { at: 3.75, mat: 'planks', color: '#8a5f3f' }], true);
-  for (const x of [-4.25, 4.25]) for (const z of [-3.75, 3.75]) h.box('grain', '#6d4a31', x, 0, z, .28, W, .28);
-  // veranda
-  h.deck(-7, -4.36, -.6, 3.9, '#94714f');
-  h.box('shingle', '#8a4d38', -5.75, 2.26, 1.65, 3.1, .08, 5, { rz: .1 }); h.box('planks', '#a97a50', -5.75, 2.2, 1.65, 3.05, .05, 4.9, { rz: .1 });
-  for (const z of [-.45, 3.75]) { h.box('grain', '#6d4a31', -6.85, 0, z, .15, 2.15, .15); h.solid(-6.93, -6.77, z - .08, z + .08, true); }
-  h.box('grain', '#6d4a31', -6.85, 2.02, 1.65, .13, .15, 4.4);
-  h.step(-7.35, 1.3, .8, 1.8); h.at(-4.75, 0, -.2, 0, () => F.plant(h, 1.1)); h.solid(-4.95, -4.55, -.4, 0);
-  // krb s komínem
-  h.box('stone', '#b7a894', 3.72, 0, 0, .86, 1.25, 2); h.box('stone', '#b7a894', 3.86, 1.25, 0, .58, 3.1, 1.3); h.box('stone', '#a08f7c', 4.0, 4.2, 0, .7, 1.7, .9); h.box('stone', '#8a7c6c', 4, 5.9, 0, .84, .12, 1.04);
-  h.box('flat', '#17110e', 3.27, .18, 0, .06, .72, 1); h.box('stone', '#8d7f70', 3.05, 0, 0, .6, .1, 1.7); h.box('grain', '#6d4a31', 3.62, 1.25, 0, 1, .09, 2.2); h.solid(2.75, 4.25, -1.05, 1.05, true);
-  for (let i = 0; i < 4; i++) h.cyl('grain', '#5a3d28', 3.12, .1 + (i > 2 ? .09 : 0), -.02, .05, .05, .55, { rx: PI / 2 + (i - 1) * .12, seg: 8 });
-  h.at(3.45, 1.34, -.75, 0, () => F.books(h, 3)); h.at(3.4, 1.34, .7, 0, () => { h.cyl('flat', '#77897c', 0, 0, 0, .05, .08, .24); });
-  h.fire = new THREE.Group(); h.fire.position.set(3.1, .2, 0); h.group.add(h.fire);
-  for (const [c, r, H, z] of [['#ff8a2b', .14, .42, 0], ['#ffb648', .1, .34, .1], ['#ff7a20', .1, .32, -.13], ['#ffe08a', .06, .22, .02]]) { const g = new THREE.ConeGeometry(r, H, 9); g.translate(0, H / 2, 0); const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .8, fog: false })); f.position.set(c === '#ffe08a' ? -.06 : 0, 0, z); h.fire.add(f); }
-  // sedačka u okna čelem ke krbu, křeslo, lampa
-  h.at(-3.55, 0, -1.8, PI / 2, () => { F.sofa(h, 2.2, '#7f8f7c'); F.pillow(h, '#d0935c', -.72, .54, -.12, .1); F.pillow(h, '#e4d3b0', .7, .54, -.12, -.15); });
-  h.at(3.3, 0, -2.75, -PI / 4, () => { F.sofa(h, .98, '#b0714d'); });
-  h.at(-3.75, 0, -3.3, 0, () => F.floorLamp(h)); h.at(3.95, 0, -3.45, 0, () => { h.cyl('flat', '#40352c', 0, 0, 0, .012, .012, 1.5); h.cyl('glow', '#ffdca6', 0, 1.45, 0, .1, .17, .22, { seg: 16 }); });
-  h.at(-1.9, 0, -1.75, 0, () => { h.cyl('grain', '#96683f', 0, .38, 0, .42, .42, .05, { seg: 24 }); for (let i = 0; i < 3; i++) h.box('grain', '#7a5437', cos(i * 2.1) * .28, 0, sin(i * 2.1) * .28, .05, .38, .05); h.solid(-.38, .38, -.38, .38); h.at(-.1, .43, .1, .3, () => F.books(h, 2)); h.at(.2, .43, -.1, 0, () => F.mug(h)); });
-  h.at(.2, 0, 0, 0, () => F.rug(h, 3.2, 2.3, '#96503f', '#dcc39a'));
-  // pracovní stůl a police
-  h.at(2.35, 0, 3.3, PI, () => { F.table(h, 1.7, .66); h.at(.6, .74, -.1, 0, () => { h.cyl('flat', '#40352c', 0, 0, 0, .07, .08, .02); h.cyl('flat', '#40352c', 0, 0, 0, .01, .01, .34); h.cyl('glow', '#ffdca6', 0, .3, 0, .06, .12, .14, { seg: 14 }); }); h.at(-.5, .74, -.08, .4, () => F.books(h, 4)); h.box('flat', '#efe6d2', 0, .742, .08, .22, .012, .3); });
-  h.at(-3.3, 0, 3.42, PI, () => F.shelf(h, 1.3, 1.95, 5, .8)); h.box('grain', '#8d6240', 1.9 - 3.3, .5, 3.45, 1.2, .05, .3); h.box('grain', '#6d4a31', -1.4, 0, 3.45, 1.1, .5, .26); h.solid(-2, -.8, 3.28, 3.63); h.at(-1.4, .55, 3.45, 0, () => F.plant(h, .7));
-  h.lamp(-2.6, 1.9, -2.2, '#ffb870', 10, 10); h.fireLight = h.lamp(2.5, .7, 0, '#ff8a3c', 7, 7); h.lamp(-5.6, 1.95, 1.2, '#ffb870', 4, 7);
-  h.ball('glow', '#ffe2b0', -5.6, 2.08, 1.2, .07);
-  h.board('o1', -1.2, 1.5, -3.63, 0, 1.9, 1.2, 'hub'); h.board('o2', 2.35, 1.58, 3.63, PI, 1.6, 1, 'hub'); h.board('o3', 4.13, 1.5, 1.95, -PI / 2, 1.1, .82, 'hub', { kind: 'slate' }); h.board('o4', -4.37, 1.42, 2.92, -PI / 2, 1.35, .95, 'porch', { vd: 2.15 });
-  h.node('out', ...DOOR.obyvak); h.node('porch', -5.8, 1.3, 'out'); h.node('in', -3, 1.3, 'porch'); h.node('hub', -.3, .9, 'in');
-}
-// Dům 3: světlá knihovna, dlouhá chodba s vysokými okny a prosklený čtenářský pavilon
-{
-  const h = houses.knihovna = new House('knihovna'), out = ['plaster', '#e9e4d8'], inn = ['plaster', '#f0ebe0'], stone = ['stone', '#c9bfae'], W = 3.7, P = 4.3, tr = '#a9825a';
-  const win = (a, b, y0 = .5, y1 = 3.2) => ({ a, b, y0, y1, glass: 1, trim: tr });
-  h.base(-4, 10, -2.7, 2.7, 'planks', '#c9a477'); h.base(-11, -4, -4.6, 4.6, 'planks', '#c9a477');
-  h.wall('x', -2.7, -4, 10, W, -1, out, inn, [{ a: -1.9, b: -.1, y0: 0, y1: 2.5, trim: tr }, win(1.1, 2.7), win(3.9, 5.5), win(6.7, 8.3)]);
-  h.wall('x', 2.7, -4, 10, W, 1, out, inn, [win(-.4, 1.2), win(6.8, 8.4)]);
-  h.wall('z', 10, -2.7, 2.7, W, 1, stone, inn);
-  h.wall('z', -4, -4.6, 4.6, P, 1, out, inn, [{ a: -1.5, b: 1.5, y0: 0, y1: 2.7, trim: tr }]);
-  h.wall('x', -4.6, -11, -4, P, -1, out, inn, [win(-9.9, -8.2, .5, 3.7), win(-7, -5.2, .5, 3.7)]);
-  h.wall('x', 4.6, -11, -4, P, 1, out, inn, [win(-10.6, -9.4, .5, 3.7)]);
-  h.wall('z', -11, -4.6, 4.6, P, -1, stone, inn, [win(-4, -1.6, .35, 3.7), win(-1.2, 1.2, .35, 3.7), win(1.6, 4, .35, 3.7)]);
-  for (const [x0, x1, z0, z1, y] of [[-4, 10, -2.7, 2.7, W], [-11, -4, -4.6, 4.6, P]]) {
-    const cx = (x0 + x1) / 2, ex = y === W ? .4 : 0, w = x1 - x0 + 1.4 - ex * 2, d = z1 - z0 + 1.5;
-    h.box('planks', '#d9b98f', cx + ex, y, (z0 + z1) / 2, w, .08, d); h.box('grain', '#8d6a49', cx + ex, y + .08, (z0 + z1) / 2, w + .1, .2, d + .1); h.box('flat', '#6f7466', cx + ex, y + .28, (z0 + z1) / 2, w - .3, .05, d - .3);
-    for (let x = x0 + .8; x < x1 - .3; x += 1.55) h.box('grain', '#b48a60', x, y - .16, (z0 + z1) / 2, .1, .16, z1 - z0);
-  }
-  for (const [x, z, y] of [[10, -2.7, W], [10, 2.7, W], [-11, -4.6, P], [-11, 4.6, P], [-4, -4.6, P], [-4, 4.6, P]]) h.box('stone', '#c9bfae', x, 0, z, .4, y, .4);
-  h.step(-1, -3.2, 2.6, .8); h.box('grain', '#8d6a49', -1, 2.75, -3.35, 2.6, .1, 1.1);
-  // regály
-  for (const x of [-2.9, -1.3]) h.at(x, 0, 2.4, PI, () => F.shelf(h, 1.5, 2.6, 7));
-  h.at(9.3, 0, 2.4, PI, () => F.shelf(h, 1.1, 2.6, 7)); h.at(-3.0, 0, -2.4, 0, () => F.shelf(h, 1.5, 2.6, 7)); h.at(9.2, 0, -2.4, 0, () => F.shelf(h, 1.2, 2.6, 7)); h.at(3.3, 0, -2.4, 0, () => F.shelf(h, .9, 2.6, 7)); h.at(6.1, 0, -2.4, 0, () => F.shelf(h, .9, 2.6, 7));
-  h.at(3, 0, 0, 0, () => F.rug(h, 9.5, 1.3, '#6f7f74', '#d9cba8'));
-  for (const x of [1.9, 7.5]) h.at(x, 0, -2.3, 0, () => { h.box('grain', '#a9825a', 0, .4, 0, 1.5, .06, .42); for (const s of [-.65, .65]) h.box('grain', '#8d6a49', s, 0, 0, .06, .4, .38); h.box('fabric', '#a9b39d', 0, .46, 0, 1.4, .06, .38); h.solid(-.75, .75, -.25, .25); });
-  // čtenářský kout u oken do údolí
-  h.at(-9.2, 0, 1.2, 0, () => F.rug(h, 2.9, 3.6, '#7a6a80', '#ddd0b8'));
-  for (const [z, ry] of [[2.6, -PI / 2 + PI - .5 - PI], [-.3, -PI / 2 + .3]]) h.at(-9.7, 0, z, ry + 0, () => { F.sofa(h, .98, '#8d7f94'); F.pillow(h, '#e0c08a', 0, .54, -.12, 0); });
-  h.at(-9.9, 0, 1.15, 0, () => { h.cyl('grain', '#a9825a', 0, .46, 0, .33, .33, .04, { seg: 22 }); h.cyl('grain', '#8d6a49', 0, 0, 0, .04, .05, .46); h.cyl('grain', '#8d6a49', 0, 0, 0, .2, .22, .03, { seg: 18 }); h.solid(-.3, .3, -.3, .3); h.at(0, .5, 0, 0, () => F.books(h, 3)); });
-  h.at(-10.5, 0, 4.1, 0, () => F.plant(h, 1.7)); h.solid(-10.8, -10.2, 3.8, 4.4); h.at(-10.55, 0, -4.1, 0, () => F.plant(h, 1.5)); h.solid(-10.8, -10.3, -4.4, -3.8);
-  h.at(-10.5, 0, -1.4, 0, () => F.floorLamp(h));
-  h.at(-4.45, 0, 3.2, -PI / 2, () => F.shelf(h, 2, 2.6, 7)); h.at(-4.45, 0, -3.2, -PI / 2, () => F.shelf(h, 2, 2.6, 7));
-  for (const x of [.5, 5]) h.at(x, 0, 0, 0, () => F.pendant(h, 2.6, 3.6)); h.at(-7.3, 0, .6, 0, () => F.pendant(h, 2.75, 4.2));
-  // stůl s připnutými kartami
-  h.at(-7.4, 0, -2.9, 0, () => { for (const x of [-.75, .75]) { h.box('grain', '#8d6a49', x, 0, -.35, .08, .84, .08); h.box('grain', '#8d6a49', x, 0, .35, .08, .7, .08); } h.box('grain', '#a9825a', 0, .5, -.35, 1.5, .1, .04); h.solid(-.9, .9, -.6, .6); });
-  h.lamp(2.6, 2.7, 0, '#ffd09a', 13, 13); h.lamp(-7.3, 2.6, .4, '#ffcb90', 14, 12);
-  h.board('k1', 9.88, 1.65, 0, -PI / 2, 2, 1.3, 'h3'); h.board('k2', 4.1, 1.6, 2.58, PI, 2.1, 1.35, 'h2'); h.board('k3', -7.4, .86, -2.9, 0, 1.75, 1.05, 'pav', { kind: 'table' }); h.board('k4', -7.2, 1.6, 4.48, PI, 1.9, 1.25, 'pav');
-  h.node('out', ...DOOR.knihovna); h.node('dv', -1, -3.6, 'out'); h.node('dn', -1, -1.7, 'dv'); h.node('h1', -1, -.1, 'dn'); h.node('h2', 3.2, 0, 'h1'); h.node('h3', 6.6, 0, 'h2'); h.node('arch', -4, 0, 'h1'); h.node('pav', -6.4, .4, 'arch');
-}
+/* ───────────── 5 a 6. DOMY, NÁBYTEK A MÍSTA (houses.js) ───────────── */
+const colliders = [], lamps = [], places = [], flames = [], chimneys = []; // colliders: stromy a kameny {x, z, r}
+const { houses } = window.buildHouses({ THREE, M, TEX, lam, hook, U, NOISE, texture, canvas, rnd, rr, lerp, smooth, clamp, scene, B, DOOR, CROSS, terrainY, toWorld, lamps, places, flames, colliders, chimneys, low });
+const footprint = (x, z, m) => Object.values(houses).some(h => { if (abs(x - h.x) > h.R || abs(z - h.z) > h.R) return false; const p = toLocal(h, x, z); return h.floors.some(f => f.y < 1 && (f.disc ? hypot(p.x - f.cx, p.z - f.cz) < f.r1 + m : p.x > f.x0 - m && p.x < f.x1 + m && p.z > f.z0 - m && p.z < f.z1 + m)); });
 
 /* ───────────── 7. PŘÍRODA ───────────── */
 const houseDist = (x, z) => min(...Object.values(B).map(b => hypot(x - b.x, z - b.z) - b.r0));
@@ -588,6 +357,17 @@ const sway = (amt, base) => s => {
   s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', SC.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
 };
 const leafMat = lam({ map: TEX.leaves, vertexColors: true, alphaTest: .42, side: THREE.DoubleSide }, 'leaf', sway('.012', '1.'));
+// Jehličí: větvičky s průhlednou texturou
+TEX.branch = texture(canvas(256, 256, (x, w) => { for (let i = 0; i < 1500; i++) { const t = rnd(), y = w - 6 - t * (w - 16), half = (1 - t) * 104 + 12, side = rnd() < .5 ? -1 : 1, u = rnd(), v = lerp(95, 235, rnd()), X = w / 2 + side * u * half, Y = y - u * half * .42; x.strokeStyle = `rgb(${v * .92 | 0},${v | 0},${v * .86 | 0})`; x.lineWidth = rr(1.6, 3.2); x.beginPath(); x.moveTo(X, Y); x.lineTo(X + side * rr(4, 15), Y - rr(8, 22)); x.stroke(); } x.strokeStyle = '#6b5138'; x.lineWidth = 6; x.beginPath(); x.moveTo(w / 2, w); x.lineTo(w / 2, 22); x.stroke(); }), false);
+const firMat = lam({ map: TEX.branch, vertexColors: true, alphaTest: .38, side: THREE.DoubleSide }, 'fir', sway('.007', '1.'));
+function fir(layers, n) {
+  const P = [], Q = [], T = [], C = [], v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (let l = 0; l < layers; l++) { const t = l / (layers - 1), y = lerp(.95, 6.3, t), len = lerp(2.15, .5, Math.pow(t, .85)), m = max(4, round(n * (1 - t * .5)));
+    for (let i = 0; i < m; i++) { const a = (i + l * .43 + rr(-.12, .12)) / m * 2 * PI, L = len * rr(.85, 1.1), W = L * .62, dr = lerp(.5, -.35, t) + rr(-.08, .08), roll = rr(-.35, .35);
+      for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const o = w * L; v.set((u - .5) * W * 1.4, -sin(dr) * o * (.6 + .6 * w) + (u - .5) * roll * W, cos(dr) * o).applyAxisAngle(up, a); P.push(v.x, y + v.y, v.z); Q.push(sin(a) * .8, .62, cos(a) * .8); T.push(u, w * .98 + .01); const c = lerp(.38, 1.12, w) * lerp(.72, 1.1, t); C.push(c, c, c); } } }
+  for (let i = 0; i < 3; i++) for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const a = i * PI / 3, k = (u - .5) * .7; P.push(cos(a) * k, 6.0 + w * 1.25, sin(a) * k); Q.push(cos(a) * .3, .9, sin(a) * .3); T.push(u, w); C.push(1.1, 1.1, 1.1); }
+  return geoFrom(P, Q, T, C);
+}
 const coneMat = lam({ map: TEX.ground, vertexColors: true, side: THREE.DoubleSide }, 'cone', sway('.006', '1.'));
 const barkMat = lam({ map: TEX.grain, vertexColors: true });
 function geoFrom(P, Nn, UV, C) { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', Nn, 3], ['uv', UV, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); return g; }
@@ -619,8 +399,8 @@ function plantAll(geo, mat, spots, tint, cast = true) {
 }
 const greens = ['#6f8740', '#87913f', '#5c7a3c', '#a08a3c', '#7b8f4c'].map(c => new THREE.Color(c)), pines = ['#4d6a44', '#43604a', '#5a7348'].map(c => new THREE.Color(c));
 {
-  const spots = { a: [], b: [], c: [], bush: [], rock: [] };
-  const free = (x, z, gap, pad) => pathDist(x, z) > gap && houseDist(x, z) > pad;
+  const spots = { a: [{ x: 13.2, z: -15.6, ry: 1, s: 1.75, sy: 1 }], b: [], c: [], bush: [], rock: [] }; colliders.push({ x: 13.2, z: -15.6, r: .6 }); // velký dub nad lavičkou
+  const free = (x, z, gap, pad) => pathDist(x, z) > gap && houseDist(x, z) > pad && !footprint(x, z, 1.6) && places.every(p => hypot(p.v.x - x, p.v.z - z) > 3.2 && hypot(p.pos.x - x, p.pos.z - z) > 3.4) && houses.venku.garden.every(p => hypot(p.x - x, p.z - z) > 1.2);
   // Louka mezi domy a výhled k jezeru zůstávají volné
   const allow = (x, z) => { const r = hypot(x - 8, z); if (r < 27) return .07; if (x < -14 && abs(z) < 75) return x < -60 ? .3 : .1; return .8; };
   for (let i = 0; i < 2600 && spots.a.length + spots.b.length + spots.c.length < 125; i++) {
@@ -631,24 +411,47 @@ const greens = ['#6f8740', '#87913f', '#5c7a3c', '#a08a3c', '#7b8f4c'].map(c => 
   }
   for (let i = 0; i < 900 && spots.bush.length < 85; i++) { const x = rr(-85, 90), z = rr(-90, 90); if (rnd() < allow(x, z) + .22 && free(x, z, 2.6, -2.5) && terrainY(x, z) > WATER + 1) spots.bush.push({ x, z, ry: rnd() * 6.28, s: rr(.55, 1.15) }); }
   for (let i = 0; i < 500 && spots.rock.length < 95; i++) { const x = rr(-95, 90), z = rr(-90, 90), s = rnd() < .8 ? rr(.15, .5) : rr(.6, 1.1); if (!free(x, z, 1.9 + s, -2)) continue; spots.rock.push({ x, z, ry: rnd() * 6.28, rx: rr(-.3, .3), s, sx: rr(.9, 1.5), sy: rr(.5, .85), dy: s * .1 }); if (s > .4) colliders.push({ x, z, r: s * 1.05 }); }
-  const gr = p => greens[floor(hash(p.x, p.z) * greens.length)], pn = p => pines[floor(hash(p.x, p.z) * 3)], n = low ? 34 : 60;
-  plantAll(crown([[0, 4.6, 0, 1.9], [1.2, 3.7, .5, 1.3], [-1.1, 3.9, -.5, 1.4], [.1, 3.6, -1.2, 1.2]], n, low ? 1.6 : 1.3), leafMat, spots.a, gr); plantAll(trunk(4.2, .24), barkMat, spots.a, () => new THREE.Color('#8b735c'));
-  plantAll(crown([[0, 5.6, 0, 1.3], [.3, 4.2, .2, 1.45], [-.3, 3.1, -.1, 1.15]], n, low ? 1.4 : 1.1), leafMat, spots.b, gr); plantAll(trunk(4.6, .16), barkMat, spots.b, () => new THREE.Color('#c9beb0'));
-  plantAll(conifer(low ? 6 : 8, 14), coneMat, spots.c, pn); plantAll(trunk(2.4, .22), barkMat, spots.c, () => new THREE.Color('#7a6350'));
-  plantAll(crown([[0, .55, 0, .75], [.55, .4, .2, .5], [-.45, .4, -.3, .55]], low ? 18 : 30, .7), leafMat, spots.bush, gr);
+  const gr = p => greens[floor(hash(p.x, p.z) * greens.length)], pn = p => pines[floor(hash(p.x, p.z) * 3)], n = low ? 56 : 105;
+  plantAll(crown([[0, 4.6, 0, 1.9], [1.2, 3.7, .5, 1.3], [-1.1, 3.9, -.5, 1.4], [.1, 3.6, -1.2, 1.2]], n, low ? 1.35 : 1.05), leafMat, spots.a, gr); plantAll(trunk(4.2, .24), barkMat, spots.a, () => new THREE.Color('#8b735c'));
+  plantAll(crown([[0, 5.6, 0, 1.3], [.3, 4.2, .2, 1.45], [-.3, 3.1, -.1, 1.15]], n, low ? 1.15 : .9), leafMat, spots.b, gr); plantAll(trunk(4.6, .16), barkMat, spots.b, () => new THREE.Color('#c9beb0'));
+  plantAll(fir(low ? 9 : 13, low ? 8 : 10), firMat, spots.c, pn); plantAll(trunk(2.4, .22), barkMat, spots.c, () => new THREE.Color('#7a6350'));
+  plantAll(crown([[0, .55, 0, .75], [.55, .4, .2, .5], [-.45, .4, -.3, .55]], low ? 34 : 60, .5), leafMat, spots.bush, gr);
+  // záhony u domů, břečťan na kamenné věži a rotundě
+  const gd = houses.venku.garden.map(p => ({ ...p, ry: rnd() * 6, s: rr(.3, .5) })); plantAll(crown([[0, .4, 0, .8]], 16, .55), leafMat, gd, gr);
+  const petal = []; for (const p of gd) for (let i = 0; i < 6; i++) petal.push({ x: p.x + rr(-.36, .36), z: p.z + rr(-.36, .36), y: terrainY(p.x, p.z) + rr(.28, .5), ry: rnd() * 6, s: rr(.7, 1.5) }); const pg = new THREE.IcosahedronGeometry(.045, 1); pg.scale(1, .7, 1); const pc = ['#e8786a', '#f0c25a', '#f2ead8', '#c97fae', '#8f9fdc'].map(c => new THREE.Color(c)); plantAll(pg, lam({}, 'petal'), petal, p => pc[floor(hash(p.x, p.z) * 5)], false);
+  const ivy = (b, x, z, a, H, w) => { const L = []; for (let i = 0; i < 26; i++) { const u = rr(-w, w), y = Math.pow(rnd(), 1.25) * H * (1 - abs(u) / w * .5), p = toWorld(b, x + cos(a) * u, z - sin(a) * u); L.push({ x: p.x, z: p.z, y: b.h - .1 + y, ry: a + b.rot, s: rr(.28, .55), sz: .3 }); } return L; };
+  plantAll(crown([[0, .1, 0, .9]], low ? 14 : 24, .6), leafMat, [...ivy(B.geo, 8.7, 2.36, 0, 4.4, 1), ...ivy(B.geo, 9.56, -1.3, PI / 2, 5, 1.1), ...ivy(B.knihovna, 10.16, 1.4, PI / 2, 5.2, 1.5), ...ivy(B.knihovna, -6.6, 5.1, .29, 4.6, 1.3)], gr);
   const rock = new THREE.IcosahedronGeometry(1, 2), rp = rock.attributes.position; for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i), k = 1 + noise(x * 1.7 + y * 2 + 5, z * 1.7 - y) * .28; rp.setXYZ(i, x * k, y * k, z * k); } rock.computeVertexNormals();
   plantAll(rock, lam({ map: TEX.plaster, flatShading: true }), spots.rock, p => new THREE.Color('#9b9384').multiplyScalar(.75 + hash(p.x, p.z) * .4));
   // Vzdálené lesy na svazích: velmi jednoduchá geometrie, bez stínů
   const far = []; for (let i = 0; i < 9000 && far.length < (low ? 900 : 1700); i++) { const a = rnd() * 6.28, r = rr(108, 420), x = cos(a) * r, z = sin(a) * r, y = terrainY(x, z); if (y > WATER + 3 && noise(x * .017, z * .017 + 7) > rr(-.15, .35)) far.push({ x, z, y: y - .5, ry: rnd() * 6, s: rr(1.2, 2.1) }); }
   plantAll(conifer(3, 6), coneMat, far, pn, false);
-  // Tráva a luční květy
-  const P = [], Q = [], T = [], C = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = rr(.02, .16), x = cos(a) * r, z = sin(a) * r, h = rr(.16, .4), lx = rr(-.13, .13), lz = rr(-.13, .13), w = .014; for (const [px, py, pz, c] of [[x - w * cos(a), 0, z + w * sin(a), .6], [x + w * cos(a), 0, z - w * sin(a), .6], [x + lx, h, z + lz, 1.25]]) { P.push(px, py, pz); Q.push(0, 1, 0); T.push(0, 0); C.push(c, c, c); } }
-  const grass = [], flowers = [], GN = low ? 6500 : 19000;
-  for (let i = 0; i < GN * 3 && grass.length < GN; i++) { const a = rnd() * 6.28, r = Math.pow(rnd(), .7) * 82, x = cos(a) * r + 4, z = sin(a) * r, d = pathDist(x, z); if (d < 1.55 || rnd() > smooth(-.75, .35, noise(x * .11, z * .11)) + (d < 3 ? .5 : 0)) continue; if (houseDist(x, z) < 0 && Object.values(houses).some(b => { const p = toLocal(b, x, z); return b.floors.some(f => p.x > f.x0 - .3 && p.x < f.x1 + .3 && p.z > f.z0 - .3 && p.z < f.z1 + .3); })) continue;
-    const p = { x, z, ry: rnd() * 6.28, s: rr(.7, 1.5) }; grass.push(p); if (rnd() < .05 && noise(x * .08 + 3, z * .08) > 0) flowers.push({ ...p, s: rr(.8, 1.2) }); }
-  const gc = ['#87944a', '#a59c55', '#6d8443'].map(c => new THREE.Color(c)), fc = ['#f3ead2', '#e9c45a', '#c98fb0', '#8fa0d6'].map(c => new THREE.Color(c));
-  plantAll(geoFrom(P, Q, T, C), lam({ vertexColors: true, side: THREE.DoubleSide }, 'grass', sway('.16', '.02')), grass, p => gc[floor(hash(p.x, p.z) * 3)], false);
-  const fg = new THREE.IcosahedronGeometry(.032, 0); fg.scale(1, .6, 1); fg.translate(0, .34, 0); plantAll(fg, lam({}, 'flower', sway('.16', '.02')), flowers, p => fc[floor(noise(p.x * .1, p.z * .1) * 2 + 2) % 4], false);
+}
+/* Tráva se obnovuje kolem kamery: hustá všude, kde zrovna jsi, a přitom levná. */
+{
+  const R = 256, half = new Uint16Array(R * R * 4), hf = THREE.DataUtils.toHalfFloat, col = terrain.geometry.attributes.color;
+  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const x = ((i + .5) / R - .5) * MASK_W, z = ((j + .5) / R - .5) * MASK_W, a = cell(x), b = cell(z), k = (b * N + a), o = (j * R + i) * 4; half[o] = hf(col.getX(k)); half[o + 1] = hf(col.getY(k)); half[o + 2] = hf(col.getZ(k)); half[o + 3] = hf(terrainY(x, z)); }
+  const gt = new THREE.DataTexture(half, R, R, THREE.RGBAFormat, THREE.HalfFloatType); gt.minFilter = gt.magFilter = THREE.LinearFilter; gt.needsUpdate = true;
+  // zelený kanál masky = půdorysy domů, kde tráva neroste
+  { const c = maskTex.image, x = c.getContext('2d'), k = maskSize / MASK_W; x.globalCompositeOperation = 'lighter'; x.fillStyle = '#0f0'; for (const h of Object.values(houses)) { x.save(); x.setTransform(k * cos(h.rot), -k * sin(h.rot), k * sin(h.rot), k * cos(h.rot), (h.x + MASK_W / 2) * k, (h.z + MASK_W / 2) * k); for (const f of h.floors) if (f.y < 1) { if (f.disc) { x.beginPath(); x.arc(f.cx, f.cz, f.r1 + .35, 0, 7); x.fill(); } else x.fillRect(f.x0 - .35, f.z0 - .35, f.x1 - f.x0 + .7, f.z1 - f.z0 + .7); } if (h.key === 'venku') { x.beginPath(); x.arc(-16, 10, 1.1, 0, 7); x.fill(); x.beginPath(); x.arc(-14, 41, .85, 0, 7); x.fill(); } x.restore(); } maskTex.needsUpdate = true; }
+  const patch = (geo, count, L, name, dens, tint) => {
+    const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); const o = new Float32Array(count * 3); for (let i = 0; i < count * 3; i++) o[i] = rnd(); g.setAttribute('aO', new THREE.InstancedBufferAttribute(o, 3)); g.instanceCount = count;
+    const m = new THREE.Mesh(g, lam({ vertexColors: true, side: THREE.DoubleSide }, name, s => {
+      Object.assign(s.uniforms, { tH: { value: gt }, tM: { value: maskTex } });
+      s.vertexShader = 'attribute vec3 aO;uniform sampler2D tH,tM;uniform float uTime;float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\n' + s.vertexShader.replace('#include <begin_vertex>', `
+        vec2 rel=mod(aO.xy*${L.toFixed(1)}-cameraPosition.xz+${(L / 2).toFixed(1)},${L.toFixed(1)})-${(L / 2).toFixed(1)};vec2 wp=rel+cameraPosition.xz;vec2 uvm=wp/${MASK_W}.+.5;
+        vec4 T=textureLod(tH,uvm,0.);vec2 mk=textureLod(tM,uvm,0.).rg;float patchy=sin(wp.x*.31+sin(wp.y*.23)*2.)*sin(wp.y*.27+wp.x*.11)*.5+.5;
+        float s=(.62+aO.z*.75)*(1.-smoothstep(.68,1.,length(rel)/${(L / 2).toFixed(1)}))*step(mk.r,.16+aO.z*.14)*step(mk.g,.4)*${dens}*step(${(WATER + .4).toFixed(1)},T.a);
+        float ca=cos(aO.z*40.),sa=sin(aO.z*40.);vec3 q=position*s;q.xz=vec2(q.x*ca-q.z*sa,q.x*sa+q.z*ca);
+        float w1=sin(uTime*1.3+wp.x*.35+wp.y*.2)+.5*sin(uTime*2.7+wp.x*.9);q.x+=w1*q.y*q.y*.28;q.z+=w1*q.y*q.y*.12;
+        vec3 transformed=q+vec3(wp.x,T.a-.02,wp.y);${tint}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', SC.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+    })); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+  };
+  const P = [], Q = [], C = []; for (let i = 0; i < 6; i++) { const a = i * 2.4, r = rr(.03, .2), x = cos(a) * r, z = sin(a) * r, h = rr(.2, .46), lx = rr(-.16, .16), lz = rr(-.16, .16), w = .011, X = -sin(a) * w, Z = cos(a) * w, mx = x + lx * .4, mz = z + lz * .4, my = h * .58; const A = [x - X, 0, z - Z, .5], D = [x + X, 0, z + Z, .5], E = [mx - X * .8, my, mz - Z * .8, .95], G = [mx + X * .8, my, mz + Z * .8, .95], Tt = [x + lx, h, z + lz, 1.45]; for (const v of [A, D, E, E, D, G, E, G, Tt]) { P.push(v[0], v[1], v[2]); Q.push(0, 1, 0); C.push(v[3], v[3], v[3]); } }
+  patch(geoFrom(P, Q, new Array(P.length / 3 * 2).fill(0), C), low ? 11000 : 34000, low ? 34 : 46, 'grass', '(.55+patchy*.75)', 'vColor.rgb*=T.rgb*(1.04+hh(aO.yz)*.45)*mix(vec3(1.),vec3(1.16,1.05,.8),patchy);');
+  const P2 = [], Q2 = [], C2 = []; for (const v of [[-.006, 0, 0], [.006, 0, 0], [0, .42, 0]]) { P2.push(...v); Q2.push(0, 1, 0); C2.push(.2, .32, .1); } for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * PI, b = a + .75; for (const v of [[0, .415, 0], [cos(a) * .055, .44, sin(a) * .055], [cos(b) * .055, .44, sin(b) * .055]]) { P2.push(...v); Q2.push(0, 1, 0); C2.push(2, 2, 2); } }
+  patch(geoFrom(P2, Q2, new Array(P2.length / 3 * 2).fill(0), C2), low ? 700 : 2200, low ? 34 : 46, 'flower', 'step(.62,patchy)', 'if(vColor.g>1.){float t=hh(aO.xz);vColor.rgb=t<.4?vec3(.9,.86,.74):t<.65?vec3(.92,.6,.12):t<.85?vec3(.62,.3,.55):vec3(.35,.42,.8);}');
 }
 /** Dřevěná cedulka s textem (název domu). */
 function sign(w, h) {
@@ -662,11 +465,7 @@ function post(x, z, h, y = terrainY(x, z)) { const m = new THREE.Mesh(new THREE.
 { // rozcestník + cedule u domů
   const X = CROSS.x + 2.9, Z = CROSS.z - 2.6, y = post(X, Z, 2.5);
   ['geo', 'obyvak', 'knihovna'].forEach((k, i) => { const d = door(k), a = atan2(d.x - X, d.z - Z), s = sign(1.25, .24); s.position.set(X + sin(a) * .45, y + 2.25 - i * .3, Z + cos(a) * .45); s.rotation.y = a - PI / 2; signs[k].push(s); scene.add(s); });
-  for (const [k, lx, lz, ry] of [['geo', 4.6, 9, 0], ['obyvak', -8.6, 3.9, -PI / 2], ['knihovna', 1.4, -5.6, PI]]) { const b = B[k], p = toWorld(b, lx, lz), y0 = post(p.x, p.z, 1.5), s = sign(1.6, .34); s.position.set(p.x + sin(ry + b.rot) * .09, y0 + 1.3, p.z + cos(ry + b.rot) * .09); s.rotation.y = ry + b.rot; signs[k].push(s); scene.add(s); }
-  // lavička na vyhlídce
-  const g = new THREE.Group(), w = lam({ map: TEX.grain, color: '#a77f58' }), bx = (a, b, c, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), w); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; g.add(m); };
-  bx(1.9, .06, .46, 0, .45, 0); bx(1.9, .2, .05, 0, .78, -.27, -.15); bx(.09, .9, .09, -.75, 0, 0); bx(.09, .9, .09, .75, 0, 0); bx(.07, .55, .05, -.75, .65, -.26, -.15); bx(.07, .55, .05, .75, .65, -.26, -.15);
-  g.position.set(-32.6, terrainY(-32.6, 1), 1); g.rotation.y = -PI / 2; scene.add(g); for (const z of [.3, 1, 1.7]) colliders.push({ x: -32.6, z, r: .38 });
+  for (const [k, lx, lz, ry] of [['geo', 4.6, 9, 0], ['obyvak', -9, 3.4, -PI / 2], ['knihovna', 2.2, -6.4, PI]]) { const b = B[k], p = toWorld(b, lx, lz), y0 = post(p.x, p.z, 1.5), s = sign(1.6, .34); s.position.set(p.x + sin(ry + b.rot) * .09, y0 + 1.3, p.z + cos(ry + b.rot) * .09); s.rotation.y = ry + b.rot; signs[k].push(s); scene.add(s); }
 }
 // Lucerničky podél cest (svítí večer)
 const lanternMat = hook(new THREE.MeshBasicMaterial({ color: '#ffd9a0' }));
@@ -678,12 +477,6 @@ const lanternMat = hook(new THREE.MeshBasicMaterial({ color: '#ffd9a0' }));
 }
 
 /* ───────────── 8. OBLOHA, VODA A DENNÍ DOBA ───────────── */
-const NOISE = `float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}`;
-const SK = { uTop: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uDisc: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uStars: { value: 0 }, uGlow: { value: 1 } };
-const SKYF = `uniform vec3 uTop,uMid,uDisc,uCloud;uniform float uGlow;
-vec3 sky(vec3 d){float y=max(d.y,0.);vec3 c=mix(horizon(d),uMid,smoothstep(0.,.24,y));c=mix(c,uTop,smoothstep(.14,.8,y));
-  float s=max(dot(d,normalize(uSun)),0.);return c+uDisc*uGlow*(pow(s,7.)*.16+pow(s,60.)*.2);}`;
 // Barvy oblohy jsou přímo výsledné sRGB hodnoty, proto se neposílají přes tone mapping.
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { ...U, ...SK },
   vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -712,6 +505,25 @@ const SKIES = {
   vecer: { sky: ['#0d1630', '#29365c', '#a9707a', '#3a4668', '#ffb27a', '#3b456a'], sun: [-.95, -.07, -.2], moon: [.45, .62, .5], light: ['#8ea6dc', .75], hemi: ['#6f82b8', '#5a5060', 1.1], glow: .35, fog: .0031, mist: .5, lamp: 1, stars: 1, exp: 1.6 },
 };
 let lampLevel = .5;
+/* Lampy: skutečných světel je jen pár a vždy patří těm nejbližším, takže domy můžou mít lamp kolik chtějí. */
+const halo = texture(canvas(128, 128, (x, w) => { const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.18, 'rgba(255,255,255,.34)'); g.addColorStop(.5, 'rgba(255,255,255,.08)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }), false);
+for (const l of lamps) { l.on = !data.off.includes(l.id); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: l.color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.copy(l.pos); sp.scale.setScalar(l.fire ? 2.6 : 1.25); scene.add(sp); l.halo = sp; }
+const pool = Array.from({ length: low ? 4 : 6 }, () => { const p = new THREE.PointLight(0xffffff, 0, 10, 1.7); scene.add(p); return { p, l: null }; });
+function lampState() { for (const l of lamps) { l.on = !data.off.includes(l.id); l.halo.visible = l.on; l.halo.material.opacity = (.1 + lampLevel * .5) * (l.fire ? .9 : 1); if (l.mesh) l.mesh.material.color.set(l.on ? '#ffe0ae' : '#b9a88c').multiplyScalar(l.on ? .8 + lampLevel * .75 : .55); } for (const f of flames) f.m.visible = !data.off.includes(f.id); }
+function lampPool(dt, now) {
+  if (frame % 12 === 0) { const near = lamps.filter(l => l.on).map(l => [l, hypot(l.pos.x - me.x, (l.pos.y - me.y) * 1.6, l.pos.z - me.z)]).sort((a, b) => a[1] - b[1]).slice(0, pool.length).map(a => a[0]); for (const s of pool) if (s.l && !near.includes(s.l)) s.out = true; for (const l of near) { const has = pool.find(s => s.l === l); if (has) { has.out = false; continue; } const f = pool.find(s => !s.l); if (f) { f.l = l; f.out = false; f.p.position.copy(l.pos); f.p.color.copy(l.color); f.p.distance = l.dist; f.p.intensity = 0; } } }
+  const fl = .82 + .12 * sin(now * .011) + .09 * sin(now * .027 + 1); for (const s of pool) { if (!s.l) continue; const t = s.out ? 0 : s.l.power * (s.l.fire ? (.4 + lampLevel * .6) * fl : lampLevel); s.p.intensity += (t - s.p.intensity) * (1 - exp(-7 * dt)); if (s.out && s.p.intensity < .05) { s.p.intensity = 0; s.l = null; } }
+}
+/* Drobný život: prach ve světle, světlušky, ptáci a kouř z komínů */
+const mote = (n, L, H, size, color, blink) => { const g = new THREE.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) a[i] = rnd(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { uTime: U.uTime, uC: { value: new THREE.Color(color) } }, vertexShader: `uniform float uTime;varying float vA;void main(){vec3 L=vec3(${L}.,${H}.,${L}.);vec3 p=position*L+vec3(sin(uTime*.21+position.z*40.),sin(uTime*.17+position.x*50.),cos(uTime*.19+position.y*30.))*.5;vec3 r=mod(p-cameraPosition+L*.5,L)-L*.5;vA=(1.-smoothstep(.3,.5,length(r/L)))*${blink ? 'pow(.5+.5*sin(uTime*1.4+position.x*90.),4.)' : '(.3+.7*position.y)'};vec4 m=viewMatrix*vec4(r+cameraPosition,1.);gl_PointSize=min(${size}./-m.z,14.);gl_Position=projectionMatrix*m;}`, fragmentShader: 'uniform vec3 uC;varying float vA;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(uC*vA*smoothstep(.5,.05,d),1.);}' })); m.frustumCulled = false; scene.add(m); return m; };
+const motes = { dust: mote(150, 7, 4, 9, '#5a4630'), fly: mote(130, 30, 5, 60, '#d9e06a', true) };
+const birds = (() => { const P = [], A = []; for (let i = 0; i < 11; i++) { const q = [rr(-9, 9), rr(-2, 2), rr(-9, 9)]; for (const s of [-1, 1]) for (const [x, z, w] of [[0, -.18, 0], [0, .2, 0], [.85 * s, .16, 1]]) { P.push(x + q[0], q[1], z + q[2]); A.push(w, i); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(A, 2)); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, transparent: true, uniforms: { uTime: U.uTime }, vertexShader: 'attribute vec2 aW;uniform float uTime;void main(){vec3 p=position;p.y+=aW.x*sin(uTime*(5.+fract(aW.y*.37)*2.)+aW.y*2.)*.45;p.y+=sin(uTime*.4+aW.y)*.8;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(.16,.15,.2,.8);}' })); m.frustumCulled = false; scene.add(m); return m; })();
+const smoke = chimneys.flatMap(([h, x, y, z, id]) => { const p = toWorld(h, x, z); return Array.from({ length: 9 }, (_, i) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, depthWrite: false, fog: false, transparent: true, color: '#cfc6c2' })); scene.add(m); return { m, x: p.x, y: h.y + y, z: p.z, t: i / 9, id }; }); });
+function life(dt, now) {
+  const t = now / 1000; birds.position.set(-40 + cos(t * .045) * 62, 38 + sin(t * .1) * 4, sin(t * .045) * 70); birds.rotation.y = -t * .045 + PI;
+  for (const s of smoke) { s.t = (s.t + dt * .085) % 1; const k = s.t; s.m.visible = !data.off.includes(s.id); s.m.position.set(s.x + k * k * 2.6 + sin(t + k * 9) * .12, s.y + k * 4.2, s.z + k * .7); s.m.scale.setScalar(.45 + k * 2.1); s.m.material.opacity = smooth(0, .12, k) * (1 - k) * .3; }
+  for (const f of flames) f.m.rotation.y = me.rotY(f.m) - f.rot;
+}
 function setTime(k) {
   const s = SKIES[k], rgb = (u, c) => { const q = new THREE.Color(c).getRGB({}, THREE.SRGBColorSpace); u.value.set(q.r, q.g, q.b); };
   rgb(SK.uTop, s.sky[0]); rgb(SK.uMid, s.sky[1]); rgb(U.uWarm, s.sky[2]); rgb(U.uCool, s.sky[3]); rgb(SK.uDisc, s.sky[4]); rgb(SK.uCloud, s.sky[5]);
@@ -720,27 +532,40 @@ function setTime(k) {
   const v = 84 * d.y + 22; sun.shadow.camera.top = v; sun.shadow.camera.bottom = -v; sun.shadow.camera.updateProjectionMatrix();
   hemi.color.set(s.hemi[0]); hemi.groundColor.set(s.hemi[1]); hemi.intensity = s.hemi[2];
   scene.fog.density = water.material.uniforms.fogDensity.value = s.fog; renderer.toneMappingExposure = s.exp;
-  lampLevel = s.lamp; for (const l of lamps) l.intensity = l.userData.power * s.lamp;
-  M.glow.color.setScalar(.75 + s.lamp * .8); lanternMat.color.set('#ffd9a0').multiplyScalar(.35 + s.lamp * 1.1);
+  lampLevel = s.lamp; U.uLamp.value.set(.34, .2, .105).multiplyScalar(s.lamp * .85);
+  M.glow.color.setScalar(.75 + s.lamp * .8); lampState(); motes.dust.visible = false; motes.fly.visible = k === 'vecer'; birds.visible = k !== 'vecer'; lanternMat.color.set('#ffd9a0').multiplyScalar(.35 + s.lamp * 1.1);
   renderer.shadowMap.needsUpdate = true;
 }
 
 /* ───────────── 9. NÁSTĚNKY ───────────── */
 const boards = {}, boardMeshes = [];
 for (const h of Object.values(houses)) {
-  for (const b of h.boards) {
+  h.finish(); for (const b of h.boards) {
     const g = new THREE.Group(); g.position.set(b.x, b.y, b.z); g.rotation.order = 'YXZ'; g.rotation.y = b.ry; if (b.kind === 'table') g.rotation.x = -PI / 2 + .2; h.group.add(g);
     const pw = low ? 768 : 1024; b.canvas = document.createElement('canvas'); b.canvas.width = pw; b.canvas.height = round(pw * b.h / b.w); b.tex = texture(b.canvas, false);
-    const mat = lam({ map: b.tex, emissive: 0xffffff, emissiveMap: b.tex, emissiveIntensity: .26 }), wood = lam({ map: TEX.grain, color: b.kind === 'slate' ? '#6d4a31' : '#94683f' }), face = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat); face.position.z = .045; face.receiveShadow = true; g.add(face);
+    const mat = lam({ map: b.tex, emissive: 0xffffff, emissiveMap: b.tex, emissiveIntensity: .26 }), wood = hook(new THREE.MeshStandardMaterial({ map: TEX.grain, normalMap: NRM.grain, roughness: .6, color: b.kind === 'slate' ? '#6d4a31' : '#94683f' })), face = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat); face.position.z = .045; face.receiveShadow = true; g.add(face);
     const bar = (w, hh, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, .075), wood); m.position.set(x, y, .0375); m.castShadow = m.receiveShadow = true; g.add(m); };
     const f = .055; bar(b.w + f * 2, f, 0, b.h / 2 + f / 2); bar(b.w + f * 2, f, 0, -b.h / 2 - f / 2); bar(f, b.h, -b.w / 2 - f / 2, 0); bar(f, b.h, b.w / 2 + f / 2, 0);
     const back = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, .03), wood); back.position.z = .02; back.castShadow = true; g.add(back);
     if (b.kind === 'slate') { const m = new THREE.Mesh(new THREE.BoxGeometry(b.w * .7, .025, .09), wood); m.position.set(0, -b.h / 2 - f, .07); g.add(m); }
     face.userData.board = b; b.face = face; b.mat = mat; boards[b.id] = b; boardMeshes.push(face);
     const p = toWorld(h, b.x, b.z); b.pos = new THREE.Vector3(p.x, h.y + b.y, p.z);
-    const a = b.ry + h.rot; b.n = { x: sin(a), z: cos(a) }; // směr od nástěnky do místnosti
+    const a = b.ry + h.rot; b.n = { x: sin(a), z: cos(a) }; b.f = h.y + b.lv; b.region = h.key; // n = směr od nástěnky do místnosti
   }
 }
+/* Místa ve vzduchu: u nábytku i kdekoliv, kde si je uživatel založí. Prázdné místo je jen tečka, s poznámkami se vznášejí lístečky. */
+const hits = [], dotTex = texture(canvas(96, 96, (x, w) => { const g = x.createRadialGradient(48, 48, 0, 48, 48, 48); g.addColorStop(0, '#fff'); g.addColorStop(.2, 'rgba(255,248,230,.95)'); g.addColorStop(.3, 'rgba(255,225,170,.35)'); g.addColorStop(1, 'rgba(255,215,150,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); x.strokeStyle = 'rgba(255,240,210,.8)'; x.lineWidth = 3; x.beginPath(); x.arc(48, 48, 27, 0, 7); x.stroke(); }), false);
+function addSpot(p) {
+  const b = Object.assign(p, { air: true, kind: 'air', w: 1.15, h: .9, f: p.v.y, vd: 2.4 }); b.canvas = document.createElement('canvas'); b.canvas.width = low ? 512 : 768; b.canvas.height = round(b.canvas.width * b.h / b.w); b.tex = texture(b.canvas, false);
+  b.mat = new THREE.MeshBasicMaterial({ map: b.tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }); b.face = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), b.mat); b.face.position.copy(b.pos); b.face.renderOrder = 4; b.face.userData.board = b; scene.add(b.face);
+  b.dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, transparent: true, depthWrite: false, fog: false, toneMapped: false })); b.dot.position.copy(b.pos); b.dot.scale.setScalar(.2); b.dot.renderOrder = 4; scene.add(b.dot);
+  if (b.hit) { b.hit.userData.board = b; hits.push(b.hit); } boardMeshes.push(b.face); boards[b.id] = b; return b;
+}
+function dropSpot(id) { const b = boards[id]; if (!b) return; scene.remove(b.face, b.dot); b.tex.dispose(); b.mat.dispose(); b.dot.material.dispose(); b.face.geometry.dispose(); boardMeshes.splice(boardMeshes.indexOf(b.face), 1); delete boards[id]; }
+const customSpot = id => { const d = data.boards[id]; return addSpot({ id, region: d.region, custom: true, pos: new THREE.Vector3(...d.at), v: new THREE.Vector3(d.from[0], d.from[2], d.from[1]) }); };
+for (const p of places) addSpot(p);
+for (const id in data.boards) if (id.startsWith('c_')) customSpot(id);
+function floatSpots(now) { for (const b of Object.values(boards)) { if (!b.air) continue; const n = data.boards[b.id]?.notes.length, d = hypot(b.pos.x - camera.position.x, b.pos.y - camera.position.y, b.pos.z - camera.position.z), y = b.pos.y + sin(now * .0011 + b.pos.x * 3) * .025; b.face.visible = !!n && d < 26 && !me.zoomed; b.dot.visible = !n && data.settings.marks && d < 9 && !me.zoomed; if (n) { b.face.position.y = y + .12; b.face.rotation.y = atan2(camera.position.x - b.pos.x, camera.position.z - b.pos.z); b.mat.opacity = (1 - smooth(18, 26, d)) * smooth(.35, .8, d); } else { b.dot.position.y = y - .1; b.dot.material.opacity = (1 - smooth(4.5, 9, d)) * smooth(.4, .9, d) * (b === aimed ? 1 : .72); b.dot.scale.setScalar(b === aimed ? .3 : .19); } } }
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', SERIF = 'Palatino, "Palatino Linotype", Georgia, serif';
 function wrap(x, text, w) { // zalomí text do řádků, dlouhá slova rozdělí
   const out = [];
@@ -751,17 +576,19 @@ function drawBoard(b) {
   const x = b.canvas.getContext('2d'), W = b.canvas.width, HH = b.canvas.height, k = W / 1024 * (1.9 / b.w), d = data.boards[b.id], notes = d.notes; let s = 42;
   const R = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   x.setTransform(1, 0, 0, 1, 0, 0);
-  if (b.kind === 'cork') { const p = 440 * k; for (let i = 0; i < W; i += p) for (let j = 0; j < HH; j += p) x.drawImage(corkCanvas, i, j, p + 1, p + 1); }
+  if (b.kind === 'air') { x.clearRect(0, 0, W, HH); if (!notes.length) { b.tex.needsUpdate = true; return; } }
+  else if (b.kind === 'cork') { const p = 440 * k; for (let i = 0; i < W; i += p) for (let j = 0; j < HH; j += p) x.drawImage(corkCanvas, i, j, p + 1, p + 1); }
   else if (b.kind === 'slate') { x.fillStyle = '#2f3834'; x.fillRect(0, 0, W, HH); x.fillStyle = 'rgba(255,255,255,.025)'; for (let i = 0; i < 40; i++) x.fillRect(R() * W, R() * HH, R() * 300 * k, R() * 18 * k); }
   else { x.fillStyle = '#b08a60'; x.fillRect(0, 0, W, HH); x.globalAlpha = .55; x.drawImage(TEX.grain.image, 0, 0, W, HH); x.globalAlpha = 1; }
   // název
   const hh = 74 * k; x.textAlign = 'center'; x.textBaseline = 'middle'; let f = 40 * k; do { x.font = `${f}px ${SERIF}`; f -= 1; } while (x.measureText(d.name).width > W - 120 * k && f > 10);
   const tw = x.measureText(d.name).width;
-  if (b.kind === 'slate') { x.fillStyle = '#ece6d8'; x.fillText(d.name, W / 2, hh * .62); }
+  if (b.kind === 'air') { x.fillStyle = 'rgba(38,33,32,.72)'; x.beginPath(); x.roundRect ? x.roundRect(W / 2 - tw / 2 - 26 * k, 8 * k, tw + 52 * k, 60 * k, 30 * k) : x.rect(W / 2 - tw / 2 - 26 * k, 8 * k, tw + 52 * k, 60 * k); x.fill(); x.fillStyle = '#f6eee2'; x.fillText(d.name, W / 2, 39 * k); }
+  else if (b.kind === 'slate') { x.fillStyle = '#ece6d8'; x.fillText(d.name, W / 2, hh * .62); }
   else { x.fillStyle = 'rgba(40,22,10,.3)'; x.fillRect(W / 2 - tw / 2 - 22 * k, 15 * k, tw + 48 * k, 58 * k); x.fillStyle = '#f7f0e0'; x.fillRect(W / 2 - tw / 2 - 24 * k, 11 * k, tw + 48 * k, 58 * k); x.fillStyle = '#4a3726'; x.fillText(d.name, W / 2, 41 * k); }
   const area = { x: 26 * k, y: hh + 12 * k, w: W - 52 * k, h: HH - hh - 32 * k };
   if (!notes.length) { x.fillStyle = b.kind === 'slate' ? 'rgba(240,235,220,.6)' : 'rgba(60,36,18,.65)'; x.font = `${30 * k}px ${SERIF}`; x.fillText('Zatím prázdná', W / 2, area.y + area.h / 2); b.tex.needsUpdate = true; return; }
-  const MAX = 12, show = notes.slice(0, notes.length > MAX ? MAX - 1 : MAX), n = notes.length > MAX ? MAX : show.length;
+  const MAX = b.air ? 6 : 12, show = notes.slice(0, notes.length > MAX ? MAX - 1 : MAX), n = notes.length > MAX ? MAX : show.length;
   let cols = 1, best = 0; for (let c = 1; c <= n; c++) { const rows = Math.ceil(n / c), q = min(area.w / c / 1.25, area.h / rows); if (q > best) { best = q; cols = c; } }
   const rows = Math.ceil(n / cols), cw = area.w / cols, ch = area.h / rows, w = min(cw - 22 * k, 470 * k), h = min(ch - 20 * k, w * .95);
   const slot = i => { const r = floor(i / cols), inRow = r === rows - 1 ? n - r * cols : cols; return [area.x + (area.w - inRow * cw) / 2 + (i % cols + .5) * cw, area.y + (r + .5) * ch]; };
@@ -776,91 +603,119 @@ function drawBoard(b) {
     // připínáček
     const px = cx, py = cy - h / 2 + 9 * k, r = 10 * k, pc = ['#c4483a', '#3f6f8c', '#d49a35', '#56793f'][i % 4]; x.fillStyle = 'rgba(30,15,5,.4)'; x.beginPath(); x.arc(px + 4 * k, py + 6 * k, r, 0, 7); x.fill(); x.fillStyle = pc; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(px - 3 * k, py - 3 * k, r * .32, 0, 7); x.fill();
   });
-  if (notes.length > MAX) { const [cx, cy] = slot(n - 1); x.fillStyle = b.kind === 'slate' ? '#ece6d8' : '#3f2a18'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `600 ${38 * k}px ${SERIF}`; x.fillText(`+ ${notes.length - MAX + 1} další`, cx, cy); }
+  if (notes.length > MAX) { const [cx, cy] = slot(n - 1); x.fillStyle = b.kind === 'slate' || b.air ? '#ece6d8' : '#3f2a18'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `600 ${38 * k}px ${SERIF}`; x.fillText(`+ ${notes.length - MAX + 1} další`, cx, cy); }
   b.tex.needsUpdate = true;
 }
 
 /* ───────────── 10. POHYB A KOLIZE ───────────── */
 const EYE = 1.65, RADIUS = .27;
-const me = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 };
-function groundY(x, z) {
+const me = { x: 0, z: 0, y: 0, f: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, seat: null, zoom: 0, zoomed: false, rotY: o => { const v = o.getWorldPosition(new THREE.Vector3()); return atan2(camera.position.x - v.x, camera.position.z - v.z); } }; // f = výška chodidel
+const inFloor = (f, p, m = .1) => f.disc ? (d => d >= f.r0 - m && d <= f.r1 + m)(hypot(p.x - f.cx, p.z - f.cz)) : p.x >= f.x0 - m && p.x <= f.x1 + m && p.z >= f.z0 - m && p.z <= f.z1 + m;
+const floorY = (f, p) => f.y2 === undefined || f.y2 === f.y ? f.y : lerp(f.y, f.y2, clamp((p.x - f.x0) / (f.x1 - f.x0), 0, 1));
+/** Nejvyšší podlaha, na kterou se dá z výšky f vystoupit (patra i schody). */
+function groundY(x, z, f = terrainY(x, z) + .6) {
   let g = terrainY(x, z);
-  for (const h of Object.values(houses)) { if (abs(x - h.x) > 14 || abs(z - h.z) > 14) continue; const p = toLocal(h, x, z); for (const f of h.floors) if (p.x >= f.x0 - .1 && p.x <= f.x1 + .1 && p.z >= f.z0 - .1 && p.z <= f.z1 + .1) g = max(g, h.y + f.y); }
+  for (const h of Object.values(houses)) { if (!h.floors.length || abs(x - h.x) > h.R || abs(z - h.z) > h.R) continue; const p = toLocal(h, x, z); for (const q of h.floors) if (inFloor(q, p, q.y2 !== q.y ? 0 : .1)) { const y = h.y + floorY(q, p); if (y <= f + .56) g = max(g, y); } }
   return g;
 }
-/** Vytlačí kruh o poloměru r ze všech překážek. */
-function resolve(p, r = RADIUS) {
+const hitsBody = (o, h, f) => h.y + o.y0 < f + 1.5 && h.y + o.y1 > f + .32;
+/** Vytlačí kruh o poloměru r ze všech překážek ve výšce těla. */
+function resolve(p, r = RADIUS, f = me.f) {
   for (let it = 0; it < 3; it++) {
-    for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = hypot(dx, dz), m = r + c.r; if (d < m) { const k = d > 1e-5 ? m / d : 0; p.x = c.x + (k ? dx * k : m); p.z = c.z + dz * k; } }
+    if (f < terrainY(p.x, p.z) + 2) for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = hypot(dx, dz), m = r + c.r; if (d < m) { const k = d > 1e-5 ? m / d : 0; p.x = c.x + (k ? dx * k : m); p.z = c.z + dz * k; } }
     for (const h of Object.values(houses)) {
-      if (abs(p.x - h.x) > 16 || abs(p.z - h.z) > 16) continue; const q = toLocal(h, p.x, p.z); let hit = false;
+      if (abs(p.x - h.x) > h.R || abs(p.z - h.z) > h.R) continue; const q = toLocal(h, p.x, p.z); let hit = false;
       for (const b of h.boxes) {
+        if (q.x < b.x0 - r || q.x > b.x1 + r || q.z < b.z0 - r || q.z > b.z1 + r || !hitsBody(b, h, f)) continue;
         const cx = clamp(q.x, b.x0, b.x1), cz = clamp(q.z, b.z0, b.z1), dx = q.x - cx, dz = q.z - cz, d = hypot(dx, dz); if (d >= r) continue; hit = true;
         if (d > 1e-5) { q.x = cx + dx / d * r; q.z = cz + dz / d * r; }
         else { const e = [q.x - b.x0, b.x1 - q.x, q.z - b.z0, b.z1 - q.z], m = min(...e), i = e.indexOf(m); if (i === 0) q.x = b.x0 - r; else if (i === 1) q.x = b.x1 + r; else if (i === 2) q.z = b.z0 - r; else q.z = b.z1 + r; }
       }
+      for (const c of h.circs) { const dx = q.x - c.x, dz = q.z - c.z, d = hypot(dx, dz), m = r + c.r; if (d < m && d > 1e-5 && hitsBody(c, h, f)) { q.x = c.x + dx * m / d; q.z = c.z + dz * m / d; hit = true; } }
       if (hit) { const w = toWorld(h, q.x, q.z); p.x = w.x; p.z = w.z; }
     }
   }
   const R = hypot(p.x, p.z); if (R > WORLD_R) { p.x *= WORLD_R / R; p.z *= WORLD_R / R; }
   return p;
 }
-/** Je úsečka mezi body volná? tallOnly = jen překážky, přes které není vidět. */
-function clear(ax, az, bx, bz, grow, tallOnly) {
+/** Je úsečka mezi body volná ve výšce chodidel f? tallOnly = jen překážky, přes které není vidět. */
+function clear(ax, az, bx, bz, grow, tallOnly, f = me.f) {
+  const dx = bx - ax, dz = bz - az, LL = dx * dx + dz * dz || 1, dist = (x, z) => { const t = clamp(((x - ax) * dx + (z - az) * dz) / LL, 0, 1); return hypot(ax + dx * t - x, az + dz * t - z); };
   for (const h of Object.values(houses)) {
-    const a = toLocal(h, ax, az), b = toLocal(h, bx, bz);
+    if (h.R < 1e3 && dist(h.x, h.z) > h.R) continue; const a = toLocal(h, ax, az), b = toLocal(h, bx, bz);
     for (const o of h.boxes) {
-      if (tallOnly && !o.tall) continue; let t0 = 0, t1 = 1, ok = true;
+      if ((tallOnly && !o.tall) || !hitsBody(o, h, f)) continue; let t0 = 0, t1 = 1, ok = true;
       for (const [p, q, l, u] of [[a.x, b.x, o.x0 - grow, o.x1 + grow], [a.z, b.z, o.z0 - grow, o.z1 + grow]]) { const d = q - p; if (abs(d) < 1e-9) { if (p < l || p > u) { ok = false; break; } continue; } const m = (l - p) / d, n = (u - p) / d; t0 = max(t0, min(m, n)); t1 = min(t1, max(m, n)); if (t0 > t1) { ok = false; break; } }
       if (ok) return false;
     }
+    for (const c of h.circs) { if ((tallOnly && !c.tall) || !hitsBody(c, h, f)) continue; const w = toWorld(h, c.x, c.z); if (dist(w.x, w.z) < c.r + grow) return false; }
   }
-  if (!tallOnly) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1; for (const c of colliders) { const t = clamp(((c.x - ax) * dx + (c.z - az) * dz) / L, 0, 1); if (hypot(ax + dx * t - c.x, az + dz * t - c.z) < c.r + grow) return false; } }
+  if (!tallOnly && f < terrainY(ax, az) + 2) for (const c of colliders) if (dist(c.x, c.z) < c.r + grow) return false;
   return true;
 }
+/** Zakrývá výhled mezi dvěma body strop nebo podlaha? */
+function slabBetween(a, b) { for (const h of Object.values(houses)) { const p = toLocal(h, a.x, a.z), q = toLocal(h, b.x, b.z); for (const f of h.floors) { if (f.y2 !== undefined && f.y2 !== f.y) continue; const t = (h.y + f.y - .08 - a.y) / (b.y - a.y); if (t > 0 && t < 1 && inFloor(f, { x: lerp(p.x, q.x, t), z: lerp(p.z, q.z, t) }, 0)) return true; } } return false; }
 const angDiff = (a, b) => { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return d; };
 const yawTo = (dx, dz) => atan2(-dx, -dz);
-function place(x, z, yaw, pitch = 0) { Object.assign(me, { x, z, yaw, pitch, vx: 0, vz: 0, y: groundY(x, z) + EYE }); }
+function place(x, z, yaw, pitch = 0, f) { const g = groundY(x, z, f); Object.assign(me, { x, z, yaw, pitch, vx: 0, vz: 0, f: g, y: g + EYE, seat: null }); syncUI(); }
+/* Sezení, ležení a dalekohled */
+function sit(b) { const s = b.seat; if (!s) return; if (tour.on) stopTour(); const back = me.seat ? me.seat.back : { x: me.x, z: me.z, f: me.f }; me.seat = { ...s, b, back, t: 0 }; me.vx = me.vz = 0; me.tyaw = s.yaw; me.tpitch = s.pitch; keys.clear(); syncUI(); }
+function stand() { const s = me.seat; if (!s) return; me.seat = null; me.x = s.back.x; me.z = s.back.z; me.f = s.back.f; resolve(me); keys.clear(); syncUI(); }
+function toggle(b) { const i = data.off.indexOf(b.id); i < 0 ? data.off.push(b.id) : data.off.splice(i, 1); save(); lampState(); }
+const actText = b => b.act === 'fire' ? (data.off.includes(b.id) ? 'Zapálit oheň' : 'Uhasit oheň') : data.off.includes(b.id) ? 'Rozsvítit' : 'Zhasnout';
 function teleport(fn) { $('fade').classList.add('on'); setTimeout(() => { fn(); $('fade').classList.remove('on'); }, 300); }
 function goHouse(k) { stopTour(); teleport(() => { const p = door(k), b = B[k]; place(p.x, p.z, yawTo(b.x - p.x, b.z - p.z)); resolve(me); }); }
+function goSpot(id) { stopTour(); teleport(() => { const b = boards[id], p = viewSpot(b); place(p.x, p.z, yawTo(b.pos.x - p.x, b.pos.z - p.z), 0, p.f); }); }
 
 const keys = new Set(), joy = { x: 0, y: 0 };
 function walk(dt) {
   let f = (keys.has('KeyW') || keys.has('ArrowUp')) - (keys.has('KeyS') || keys.has('ArrowDown')) - joy.y, s = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft')) + joy.x;
-  const l = hypot(f, s); if (l > 1) { f /= l; s /= l; }
+  const l = hypot(f, s); if (me.seat) { if (l > .35) stand(); return; } if (l > 1) { f /= l; s /= l; }
   const v = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 3.6, tx = (-sin(me.yaw) * f + cos(me.yaw) * s) * v, tz = (-cos(me.yaw) * f - sin(me.yaw) * s) * v, k = 1 - exp(-9 * dt);
   me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
-  if (abs(me.vx) + abs(me.vz) > .003) { const p = resolve({ x: me.x + me.vx * dt, z: me.z + me.vz * dt }); if (terrainY(p.x, p.z) > WATER + .25) { me.x = p.x; me.z = p.z; } else me.vx = me.vz = 0; }
+  if (abs(me.vx) + abs(me.vz) > .003) { const p = resolve({ x: me.x + me.vx * dt, z: me.z + me.vz * dt }); if (terrainY(p.x, p.z) > WATER + .25) { guide.walk += hypot(p.x - me.x, p.z - me.z); me.x = p.x; me.z = p.z; } else me.vx = me.vz = 0; }
+  me.f = groundY(me.x, me.z, me.f);
 }
-function look(dx, dy) { const k = .0023 * data.settings.sens; if (tour.on) { tour.oy = clamp(tour.oy - dx * k, -1.6, 1.6); tour.op = clamp(tour.op - dy * k, -1, 1); return; } me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.45, 1.45); }
+function look(dx, dy) { const k = .0023 * data.settings.sens * (me.zoomed ? .3 : 1); guide.look += abs(dx) * k; me.tyaw = me.tpitch = null; if (tour.on) { tour.oy = clamp(tour.oy - dx * k, -1.6, 1.6); tour.op = clamp(tour.op - dy * k, -1, 1); return; } me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.45, 1.45); }
 
 /* ───────────── 11. PRŮLET PO BODECH ───────────── */
 // Navigační graf: uzly v domech, dveře a body na cestách. Díky němu trasa vede dveřmi, ne skrz zdi.
 const nav = {}, link = (a, b) => { const d = hypot(nav[a].x - nav[b].x, nav[a].z - nav[b].z); nav[a].to[b] = d; nav[b].to[a] = d; };
-const addNode = (id, p) => { nav[id] = { x: p.x, z: p.z, to: {} }; };
+const addNode = (id, p) => { nav[id] = { x: p.x, z: p.z, f: p.f, to: {} }; };
 addNode('cross', CROSS);
-for (const k in houses) {
-  const h = houses[k]; for (const n in h.nodes) addNode(`${k}.${n}`, toWorld(h, ...h.nodes[n])); for (const [a, b] of h.links) link(`${k}.${a}`, `${k}.${b}`);
+CROSS.f = terrainY(CROSS.x, CROSS.z); nav.cross.f = CROSS.f;
+for (const k in B) {
+  const h = houses[k]; for (const n in h.nodes) { const q = h.nodes[n], p = toWorld(h, q[0], q[1]); addNode(`${k}.${n}`, { ...p, f: n === 'out' ? terrainY(p.x, p.z) : h.y + q[2] }); } for (const [a, b] of h.links) link(`${k}.${a}`, `${k}.${b}`);
   let prev = 'cross'; const c = PATHS[k], n = 60, end = nav[`${k}.out`];
-  for (let i = 8; i < n; i += 8) { const p = c.getPointAt(i / n); if (hypot(p.x - end.x, p.z - end.z) < 4) break; const id = `${k}.p${i}`; addNode(id, p); link(prev, id); prev = id; }
+  for (let i = 8; i < n; i += 8) { const p = c.getPointAt(i / n); if (hypot(p.x - end.x, p.z - end.z) < 4) break; const id = `${k}.p${i}`; addNode(id, { x: p.x, z: p.z, f: terrainY(p.x, p.z) }); link(prev, id); prev = id; }
   link(prev, `${k}.out`);
 }
+addNode('vyhlidka', { x: -29, z: .5, f: terrainY(-29, .5) }); addNode('v1', { x: -15, z: 1.2, f: terrainY(-15, 1.2) }); link('cross', 'v1'); link('v1', 'vyhlidka');
 /** Místo, odkud je celá nástěnka v záběru (podle poměru stran displeje). */
 function viewSpot(b) {
+  if (b.air) return { x: b.v.x, z: b.v.z, f: b.f };
   const v = tan(camera.fov * PI / 360), hz = v * camera.aspect, d = b.kind === 'table' ? 1.02 : clamp(max(b.w * .57 / hz, b.h * .88 / v), 1.5, b.vd);
-  return { x: b.pos.x + b.n.x * d, z: b.pos.z + b.n.z * d };
+  return { x: b.pos.x + b.n.x * d, z: b.pos.z + b.n.z * d, f: b.f };
 }
-function route(from, b) { // Dijkstra od nástěnky ke všem uzlům, pak nejlepší přímo dostupný uzel
-  const spot = viewSpot(b), start = `${b.house.key}.${b.link}`, dist = { [start]: hypot(nav[start].x - spot.x, nav[start].z - spot.z) }, next = {}, open = new Set([start]);
+/** Nejbližší uzly dostupné přímo; když žádný není, zkusí obejít překážku přes bod v okolí. */
+function access(p) {
+  const low1 = q => q.f < terrainY(q.x, q.z) + 1.5, out = [], near = Object.keys(nav).filter(n => low1(p) ? low1(nav[n]) : abs(nav[n].f - p.f) < .7).map(n => [n, hypot(nav[n].x - p.x, nav[n].z - p.z)]).sort((a, b) => a[1] - b[1]).slice(0, 14);
+  for (const grow of [.24, .1]) { for (const [n, d] of near) if (clear(p.x, p.z, nav[n].x, nav[n].z, grow, false, p.f)) out.push({ n, d, via: [] }); if (out.length) return out; 
+    for (const R of [.6, 1.1, 1.8, 2.6]) for (let i = 0; i < 16; i++) { const v = { x: p.x + sin(i * PI / 8) * R, z: p.z + cos(i * PI / 8) * R, f: p.f }; if (!clear(p.x, p.z, v.x, v.z, grow, false, p.f)) continue; for (const [n, d] of near) if (d < 9 && clear(v.x, v.z, nav[n].x, nav[n].z, grow, false, p.f)) { out.push({ n, d: R + hypot(nav[n].x - v.x, nav[n].z - v.z), via: [v] }); break; } } if (out.length) return out; }
+  return out;
+}
+function route(from, b) { // Dijkstra od cíle ke všem uzlům, pak nejlepší nástup z aktuálního místa
+  const spot = viewSpot(b); from = { x: from.x, z: from.z, f: from.f ?? groundY(from.x, from.z) };
+  if (abs(from.f - spot.f) < .6 && hypot(from.x - spot.x, from.z - spot.z) < 7 && clear(from.x, from.z, spot.x, spot.z, .16, false, spot.f)) return [from, spot];
+  const ends = access(spot), dist = {}, next = {}, end = {}, open = new Set(); for (const e of ends.slice(0, 6)) if (e.d < (dist[e.n] ?? 1e9)) { dist[e.n] = e.d; end[e.n] = e.via; open.add(e.n); }
   while (open.size) { let u = null; for (const o of open) if (u === null || dist[o] < dist[u]) u = o; open.delete(u); for (const v in nav[u].to) { const d = dist[u] + nav[u].to[v]; if (d < (dist[v] ?? 1e9)) { dist[v] = d; next[v] = u; open.add(v); } } }
-  if (hypot(from.x - spot.x, from.z - spot.z) < 7 && clear(from.x, from.z, spot.x, spot.z, .16)) return [from, spot];
-  for (const grow of [.24, .05]) { let best = null, bd = 1e9; for (const n in nav) { const d = dist[n] + hypot(nav[n].x - from.x, nav[n].z - from.z); if (d < bd && clear(from.x, from.z, nav[n].x, nav[n].z, grow)) { bd = d; best = n; } } if (best) { const pts = [from]; for (let n = best; n; n = next[n]) pts.push(nav[n]); pts.push(spot); return pts; } }
-  return null;
+  let best = null, bd = 1e9; for (const s of access(from)) { const d = s.d + (dist[s.n] ?? 1e9); if (d < bd) { bd = d; best = s; } } if (!best) return null;
+  const pts = [from, ...best.via]; let n = best.n; for (; next[n]; n = next[n]) pts.push(nav[n]); pts.push(nav[n], ...[...(end[n] || [])].reverse(), spot); return pts;
 }
 /** Vyřadí body těsně u sebe a dlouhé úseky zahustí, aby se křivka mezi body nevybočila do překážky. */
 function smoothPoints(raw) {
   const pts = [raw[0]], far = (a, b) => hypot(a.x - b.x, a.z - b.z), end = raw.at(-1);
-  const push = p => { const a = pts.at(-1), L = far(a, p); if (L > 6) for (const d of [1.5, L - 1.5]) pts.push({ x: lerp(a.x, p.x, d / L), z: lerp(a.z, p.z, d / L) }); pts.push(p); };
+  const push = p => { const a = pts.at(-1), L = far(a, p); if (L > 1.7) for (const d of L > 6 ? [1.2, L - 1.2] : [.6, L - .6]) pts.push({ x: lerp(a.x, p.x, d / L), z: lerp(a.z, p.z, d / L) }); pts.push(p); };
   for (const p of raw.slice(1, -1)) if (far(p, pts.at(-1)) > .5) push(p);
   if (pts.length > 1 && far(end, pts.at(-1)) < .5) pts.pop();
   push(end); return pts;
@@ -869,13 +724,13 @@ const tour = { on: false, i: 0, phase: 'move', playing: true, s: 0, v: 0, len: 0
 const tourBoard = () => boards[data.route[tour.i]];
 function startTour(i = 0) {
   if (!data.route.length) { openMenu(); toast('Trasa je prázdná. Přidej do ní aspoň jednu nástěnku.'); return; }
-  closePanels(); document.exitPointerLock?.(); Object.assign(tour, { on: true, playing: true, oy: 0, op: 0, by: me.yaw, bp: me.pitch, v: 0 }); keys.clear(); goStop(i); syncUI();
+  stand(); closePanels(); document.exitPointerLock?.(); Object.assign(tour, { on: true, playing: true, oy: 0, op: 0, by: me.yaw, bp: me.pitch, v: 0 }); keys.clear(); goStop(i); syncUI();
 }
 function stopTour() { if (!tour.on) return; tour.on = false; me.vx = me.vz = 0; resolve(me); syncUI(); }
 function goStop(i) {
   tour.i = clamp(i, 0, data.route.length - 1); tour.playing = true; tour.phase = 'move'; tour.s = 0; tour.v = 0; tour.by = me.yaw; tour.bp = me.pitch; tour.oy = tour.op = 0;
-  const b = tourBoard(), raw = route({ x: me.x, z: me.z }, b);
-  if (!raw) { teleport(() => { const p = viewSpot(b); place(p.x, p.z, yawTo(-b.n.x, -b.n.z)); }); tour.curve = null; tour.len = 0; syncUI(); return; }
+  const b = tourBoard(), raw = route({ x: me.x, z: me.z, f: me.f }, b);
+  if (!raw) { teleport(() => { const p = viewSpot(b); place(p.x, p.z, yawTo(b.pos.x - p.x, b.pos.z - p.z), 0, p.f); tour.by = me.yaw; }); tour.curve = null; tour.len = 0; syncUI(); return; }
   const pts = smoothPoints(raw), e = pts.at(-1);
   tour.curve = curve2(pts); tour.curve.arcLengthDivisions = pts.length * 40; tour.len = hypot(e.x - me.x, e.z - me.z) < .06 && pts.length === 2 ? 0 : tour.curve.getLength(); syncUI();
 }
@@ -891,7 +746,7 @@ function tourStep(dt) {
     tour.v = target > tour.v ? min(target, tour.v + acc * dt) : max(target, tour.v - acc * 2.2 * dt); tour.s = min(tour.len, tour.s + tour.v * dt);
     let dir = null;
     if (tour.curve && tour.len > 0) {
-      const p = tour.curve.getPointAt(tour.s / tour.len); me.x = p.x; me.z = p.z; const a = tour.curve.getPointAt(min(1, (tour.s + 2.6) / tour.len)); dir = [a.x - p.x, a.z - p.z];
+      const p = tour.curve.getPointAt(tour.s / tour.len); me.x = p.x; me.z = p.z; me.f = groundY(p.x, p.z, me.f); const a = tour.curve.getPointAt(min(1, (tour.s + 2.6) / tour.len)); dir = [a.x - p.x, a.z - p.z];
     }
     const toB = [b.pos.x - me.x, b.pos.z - me.z], w = smooth(5.5, 1.2, tour.len - tour.s), yb = yawTo(...toB), yd = dir && hypot(...dir) > .3 ? yawTo(...dir) : yb;
     if (tour.playing || tour.v > .02) { const ty = yd + angDiff(yd, yb) * w, k = 1 - exp(-(2.1 + data.settings.speed * .7) * dt); tour.by += angDiff(tour.by, ty) * k; tour.bp += (lerp(-.03, atan2(b.pos.y - me.y, hypot(...toB)), w) - tour.bp) * k; }
@@ -914,34 +769,45 @@ const panelOpen = () => !$('panel').hidden || !$('menu').hidden;
 function openBoard(b) {
   if (!$('menu').hidden) $('menu').hidden = true; if (cur) saveDraft();
   relock = document.pointerLockElement === renderer.domElement; document.exitPointerLock?.(); keys.clear(); joyReset();
-  cur = b; editing = null; $('pForm').hidden = true; $('pAdd').hidden = false; $('panel').hidden = false; $('panel').querySelector('.body').scrollTop = 0; renderPanel(); syncUI();
+  if (cur && cur !== b) tidy(cur.id); cur = b; editing = null; $('pForm').hidden = true; $('pAdd').hidden = false; $('panel').hidden = false; $('panel').querySelector('.body').scrollTop = 0; renderPanel(); syncUI();
 }
-function openMenu() { if (cur) { saveDraft(); cur = null; $('panel').hidden = true; } relock = false; document.exitPointerLock?.(); keys.clear(); joyReset(); $('menu').hidden = false; renderMenu(); syncUI(); }
-function closePanels(user) { document.activeElement?.blur?.(); if (cur) saveDraft(); cur = null; $('panel').hidden = $('menu').hidden = true; syncUI(); if (user && relock && !tour.on) lock(); relock = false; }
+function openMenu() { if (cur) { saveDraft(); tidy(cur.id); cur = null; $('panel').hidden = true; } relock = false; document.exitPointerLock?.(); keys.clear(); joyReset(); $('menu').hidden = false; guide.menu = true; renderMenu(); syncUI(); }
+function closePanels(user) { document.activeElement?.blur?.(); if (cur) { saveDraft(); tidy(cur.id); } cur = null; $('panel').hidden = $('menu').hidden = true; syncUI(); if (user && relock && !tour.on) lock(); relock = false; }
+/** Vlastní místo bez lístečků nemá smysl, po zavření panelu zmizí. */
+function tidy(id) { if (!id.startsWith('c_') || data.boards[id]?.notes.length) return; if (data.route.includes(id)) routeRemove(id); delete data.boards[id]; dropSpot(id); save(); }
+/** Založí místo ve vzduchu tam, kam se uživatel dívá. */
+function rememberHere() {
+  if (!started) return; if (tour.on) stopTour(); if (aimed) { openBoard(aimed); openForm(); return; }
+  ray.setFromCamera(v2.set(0, 0), camera); const old = ray.far; ray.far = 4; const solids = Object.values(houses).flatMap(h => h.solidMeshes || []), hit = ray.intersectObjects([...solids, terrain], false)[0]; ray.far = old;
+  const d = hit ? max(.7, min(hit.distance - .3, 2.2)) : 2.2, p = ray.ray.at(d, new THREE.Vector3()), fl = me.seat ? me.seat.back.f : me.f; p.y = clamp(p.y, fl + .75, fl + 2.1);
+  const from = me.seat ? me.seat.back : { x: me.x, z: me.z, f: me.f }, h = Object.values(houses).find(h => h.key !== 'venku' && hypot(h.x - p.x, h.z - p.z) < h.R && h.floors.some(f => inFloor(f, toLocal(h, p.x, p.z)))), id = 'c_' + uid(), q = v => round(v * 100) / 100;
+  if (Object.keys(data.boards).filter(k => k.startsWith('c_')).length >= 500) return toast('Vlastních míst už je 500, víc jich svět neunese.');
+  const cnt = Object.keys(data.boards).filter(k => k.startsWith('c_')).length + 1; data.boards[id] = { name: `Moje místo ${cnt}`, notes: [], region: h ? h.key : 'venku', at: [p.x, p.y, p.z].map(q), from: [from.x, from.z, from.f].map(q) }; const b = customSpot(id); openBoard(b); openForm();
+}
 function changed(...ids) { save(); for (const id of ids) drawBoard(boards[id]); }
 function renderPanel() {
-  const d = data.boards[cur.id], h = cur.house.key; $('pHouse').textContent = data.houses[h]; $('pName').value = d.name;
+  const d = data.boards[cur.id]; $('pHouse').textContent = regionName(cur.region); const A = $('pActs'), b = cur; A.replaceChildren(); if (b.seat) A.append(el('button', { className: 'btn', textContent: b.verb, onclick: () => { closePanels(true); sit(b); } })); if (b.act) A.append(el('button', { className: 'btn', textContent: actText(b), onclick: e => { toggle(b); e.target.textContent = actText(b); } })); A.hidden = !A.children.length; $('pName').value = d.name;
   const i = data.route.indexOf(cur.id), R = $('pRoute'); R.replaceChildren();
   if (i < 0) R.append(el('button', { className: 'btn', textContent: 'Přidat do trasy průletu', onclick: () => { data.route.push(cur.id); save(); renderPanel(); syncUI(); } }));
   else { const s = el('select', { onchange: () => { routeMove(cur.id, +s.value); renderPanel(); } }, ...data.route.map((_, n) => el('option', { value: n, textContent: `${n + 1}. zastávka`, selected: n === i }))); s.setAttribute('aria-label', 'Pořadí v trase průletu'); R.append(s, el('button', { className: 'btn', textContent: 'Odebrat z trasy', onclick: () => { routeRemove(cur.id); renderPanel(); } })); }
-  const L = $('pNotes'); L.replaceChildren(); if (!d.notes.length) L.append(el('p', { className: 'empty', textContent: 'Na nástěnce zatím nic není. Přidej první lísteček.' }));
+  const L = $('pNotes'); L.replaceChildren(); if (!d.notes.length) L.append(el('p', { className: 'empty', textContent: 'Zatím tu nic není. Přidej první lísteček.' }));
   for (const n of d.notes) { const c = el('div', { className: 'note' }); c.style.background = n.color; if (n.title) c.append(el('b', { textContent: n.title })); if (n.text) c.append(el('p', { textContent: n.text })); c.append(el('div', {}, el('button', { textContent: 'Upravit', onclick: () => openForm(n) }), el('button', { textContent: 'Smazat', onclick: () => removeNote(n) }))); L.append(c); }
 }
 function routeMove(id, to) { const r = data.route, stop = tour.on && r[tour.i]; r.splice(r.indexOf(id), 1); r.splice(to, 0, id); if (stop) tour.i = r.indexOf(stop); save(); syncUI(); }
 function routeRemove(id) { const i = data.route.indexOf(id), active = tour.on && i === tour.i; data.route.splice(i, 1); save(); if (tour.on) { if (!data.route.length) stopTour(); else if (active) goStop(min(i, data.route.length - 1)); else if (i < tour.i) tour.i--; } syncUI(); }
-function removeNote(n) { const b = cur, L = data.boards[b.id].notes, i = L.indexOf(n); if (editing === n) hideForm(); L.splice(i, 1); changed(b.id); renderPanel(); toast('Lísteček je smazaný.', 'Vrátit zpět', () => { const now = data.boards[b.id].notes; now.splice(min(i, now.length), 0, n); changed(b.id); if (cur === b) renderPanel(); }); }
+function removeNote(n) { const b = cur, whole = data.boards[b.id], L = whole.notes, i = L.indexOf(n); if (editing === n) hideForm(); L.splice(i, 1); changed(b.id); renderPanel(); toast('Lísteček je smazaný.', 'Vrátit zpět', () => { if (!data.boards[b.id]) { data.boards[b.id] = whole; customSpot(b.id); } const now = data.boards[b.id].notes; now.splice(min(i, now.length), 0, n); changed(b.id); if (cur?.id === b.id) renderPanel(); }); }
 function openForm(n) { if (!$('pForm').hidden) saveDraft(); editing = n || null; $('fTitle').value = n?.title || ''; $('fText').value = n?.text || ''; setColor(n?.color || COLORS[data.boards[cur.id].notes.length % COLORS.length]); $('pForm').hidden = false; $('pAdd').hidden = true; $('panel').querySelector('.body').scrollTop = 0; $('fTitle').focus(); }
 function hideForm() { $('pForm').hidden = true; $('pAdd').hidden = false; editing = null; }
 function setColor(c) { color = c; [...$('fColors').children].forEach((b, i) => b.setAttribute('aria-checked', COLORS[i] === c)); }
 /** Uloží rozepsaný lísteček; volá se i při zavření panelu, aby se text neztratil. */
 function saveDraft() {
   if ($('pForm').hidden || !cur) return false; const title = $('fTitle').value.trim(), text = $('fText').value.trim(), n = editing; hideForm(); if (!title && !text) return false;
-  if (n) Object.assign(n, { title, text, color }); else data.boards[cur.id].notes.push({ id: uid(), title, text, color }); changed(cur.id); return true;
+  if (n) Object.assign(n, { title, text, color }); else data.boards[cur.id].notes.push({ id: uid(), title, text, color }); changed(cur.id); guide.noted = true; return true;
 }
 COLORS.forEach((c, i) => { const b = el('button', { type: 'button', onclick: () => setColor(c) }); b.style.backgroundColor = c; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', COLOR_NAMES[i]); $('fColors').append(b); });
 $('pAdd').onclick = () => openForm(); $('fCancel').onclick = hideForm; $('pClose').onclick = $('mClose').onclick = () => closePanels(true);
 $('pForm').onsubmit = e => { e.preventDefault(); if (!$('fTitle').value.trim() && !$('fText').value.trim()) { $('fTitle').focus(); toast('Napiš nadpis nebo text lístečku.'); return; } saveDraft(); renderPanel(); };
-$('pName').onchange = () => { data.boards[cur.id].name = $('pName').value.trim() || BOARDS[cur.id][1]; $('pName').value = data.boards[cur.id].name; changed(cur.id); syncUI(); };
+$('pName').onchange = () => { data.boards[cur.id].name = $('pName').value.trim() || BOARDS[cur.id]?.[1] || 'Moje místo'; $('pName').value = data.boards[cur.id].name; changed(cur.id); syncUI(); };
 $('pName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 
 const pauseText = p => p ? `Pauza ${p} s` : 'Čekat na mě', opts = (s, list, txt, v) => s.replaceChildren(...list.map(o => el('option', { value: o, textContent: txt(o), selected: o === v })));
@@ -951,10 +817,11 @@ for (const id of ['tPause', 'mPause']) $(id).onchange = e => { data.settings.pau
 function renderMenu() {
   $('mTime').replaceChildren(...Object.keys(TIMES).map(k => { const b = el('button', { textContent: TIMES[k], onclick: () => { if (data.settings.time === k) return; data.settings.time = k; save(); renderMenu(); teleport(() => setTime(k)); } }); b.setAttribute('aria-pressed', data.settings.time === k); return b; }));
   $('mTeleport').replaceChildren(...Object.keys(HOUSES).map(k => el('button', { className: 'btn', textContent: data.houses[k], onclick: () => { closePanels(); goHouse(k); } })), el('button', { className: 'btn', textContent: 'Rozcestí', onclick: () => { closePanels(); stopTour(); teleport(spawn); } }));
-  const r = data.route; $('mRoute').replaceChildren(...r.map((id, i) => el('li', {}, el('span', { textContent: i + 1 }), el('div', {}, data.boards[id].name, el('small', { textContent: data.houses[BOARDS[id][0]] })),
+  const r = data.route; $('mRoute').replaceChildren(...r.map((id, i) => el('li', {}, el('span', { textContent: i + 1 }), el('div', {}, data.boards[id].name, el('small', { textContent: regionName(boards[id].region) })),
     svgBtn('M6 15l6-6 6 6', 'Posunout výš', () => { routeMove(id, i - 1); renderMenu(); }, i === 0), svgBtn('M6 9l6 6 6-6', 'Posunout níž', () => { routeMove(id, i + 1); renderMenu(); }, i === r.length - 1), svgBtn('M7 7l10 10M17 7L7 17', 'Odebrat z trasy', () => { routeRemove(id); renderMenu(); }))));
-  const rest = Object.keys(BOARDS).filter(id => !r.includes(id)); $('mAdd').hidden = !rest.length;
-  $('mAdd').replaceChildren(el('option', { value: '', textContent: 'Přidat nástěnku do trasy…' }), ...Object.keys(HOUSES).map(h => { const g = el('optgroup', { label: data.houses[h] }, ...rest.filter(id => BOARDS[id][0] === h).map(id => el('option', { value: id, textContent: data.boards[id].name }))); return g; }).filter(g => g.children.length)); $('mStart').disabled = !r.length;
+  const rest = Object.keys(data.boards).filter(id => !r.includes(id)), noted = Object.keys(data.boards).filter(id => data.boards[id].notes.length);
+  $('mPlaces').replaceChildren(...noted.map(id => el('button', { className: 'btn', onclick: () => { closePanels(); goSpot(id); } }, data.boards[id].name, el('small', { textContent: `${regionName(boards[id].region)} · lístečků: ${data.boards[id].notes.length}` })))); $('mMarks').checked = data.settings.marks; $('mAdd').hidden = !rest.length;
+  $('mAdd').replaceChildren(el('option', { value: '', textContent: 'Přidat nástěnku do trasy…' }), ...[...Object.keys(HOUSES), 'venku'].map(h => { const g = el('optgroup', { label: regionName(h) }, ...rest.filter(id => boards[id].region === h).map(id => el('option', { value: id, textContent: data.boards[id].name }))); return g; }).filter(g => g.children.length)); $('mStart').disabled = !r.length;
   $('mNames').replaceChildren(...Object.keys(HOUSES).map(k => { const i = el('input', { value: data.houses[k], maxLength: 40, onchange: () => { data.houses[k] = i.value.trim() || HOUSES[k]; save(); names(); renderMenu(); } }); i.setAttribute('aria-label', `Název domu (${HOUSES[k]})`); return i; }));
   $('mSens').value = data.settings.sens; $('mQuality').value = data.settings.quality; $('mFull').hidden = !document.documentElement.requestFullscreen;
 }
@@ -962,6 +829,7 @@ $('mAdd').onchange = e => { if (e.target.value) { data.route.push(e.target.value
 $('mSens').oninput = e => { data.settings.sens = +e.target.value; save(); };
 $('mQuality').onchange = e => { data.settings.quality = e.target.value; save(); toast('Nová kvalita se projeví po novém načtení.', 'Načíst teď', () => location.reload()); };
 $('mFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Celou obrazovku tu prohlížeč nepovolil.'));
+$('mMarks').onchange = e => { data.settings.marks = e.target.checked; save(); };
 $('mStart').onclick = () => startTour(); $('btnTour').onclick = () => startTour(); $('btnMenu').onclick = openMenu;
 let installEvt; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('mInstall').hidden = false; }); $('mInstall').onclick = () => { installEvt?.prompt(); $('mInstall').hidden = true; };
 $('mExport').onclick = async () => {
@@ -974,13 +842,35 @@ $('mFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d = null; try { d = sanitize(JSON.parse(await f.text())); } catch { /* není JSON */ }
   if (!d) return toast('Tenhle soubor není záloha paměťového světa.'); const n = Object.values(d.boards).reduce((s, b) => s + b.notes.length, 0);
   if (!await ask(`Nahradit všechna data v tomto zařízení zálohou? Počet lístečků v záloze: ${n}.`, 'Nahradit zálohou')) return;
-  stopTour(); data = d; save(); setTime(data.settings.time); names(); Object.values(boards).forEach(drawBoard); renderMenu(); syncUI(); toast('Záloha je načtená.');
+  stopTour(); stand(); d.settings.guide = true; data = d; save(); setTime(data.settings.time); names(); for (const id of Object.keys(boards)) if (id.startsWith('c_')) dropSpot(id); for (const id in data.boards) if (id.startsWith('c_')) customSpot(id); lampState(); Object.values(boards).forEach(drawBoard); renderMenu(); syncUI(); toast('Záloha je načtená.');
 };
 function names() { for (const k in signs) for (const s of signs[k]) s.userData.set(data.houses[k]); lastPlace = null; }
 $('tPlay').onclick = tourToggle; $('tPrev').onclick = () => goStop(tour.i - 1); $('tNext').onclick = () => goStop(tour.i + 1); $('tExit').onclick = stopTour;
 let started = false;
+/** Tlačítka vpravo dole podle toho, na co se uživatel dívá nebo na čem sedí. */
+function acts() {
+  const k = (t, key) => isTouch ? t : `${t}  (${key})`, L = []; if (me.seat) L.push([me.seat.zoom ? k('Odejít od dalekohledu', 'E') : k('Vstát', 'E'), stand]);
+  else if (aimed) { const b = aimed; if (b.seat) L.push([k(b.verb, 'E'), () => sit(b)]); if (b.act) L.push([b.seat ? actText(b) : k(actText(b), 'E'), () => { toggle(b); acts(); }]); L.push([k(b.air ? 'Poznámky' : 'Otevřít nástěnku', b.seat || b.act ? 'klik' : 'E'), () => openBoard(b)]); }
+  if (!aimed || me.seat) L.push([k('Zapamatovat tady', 'N'), rememberHere]); const sig = L.map(l => l[0]).join('|') + (aimed?.id || ''); if (acts.sig === sig) return; acts.sig = sig;
+  $('acts').replaceChildren(...L.map(([t, fn], i) => el('button', { className: 'btn glass' + (i ? '' : ' first'), textContent: t, onclick: fn })));
+}
+/* ───── Průvodce prvním spuštěním ───── */
+const guide = { on: false, i: 0, look: 0, walk: 0, noted: false, menu: false };
+const STEPS = [
+  ['Rozhlédni se', () => isTouch ? 'Táhni prstem kdekoliv po obrazovce mimo joystick.' : 'Klikni do krajiny a hýbej myší. Klávesou Esc myš zase uvolníš.', () => guide.look > .9],
+  ['Projdi se', () => isTouch ? 'Kolečkem vlevo dole jdeš. Vydej se po cestě k jednomu z domů.' : 'Choď klávesami WASD nebo šipkami, se Shiftem rychleji.', () => guide.walk > 4],
+  ['Něco si tu nech', () => `Zastav se kdekoliv a ${isTouch ? 'klepni na' : 'stiskni N nebo'} „Zapamatovat tady“. Lísteček zůstane viset ve vzduchu přesně na tom místě.`, () => guide.noted],
+  ['Používej nábytek', () => `Svítící tečky označují místa v domech: křesla, stoly, krb, postel. ${isTouch ? 'Klepni na ně' : 'Klikni na ně'} a můžeš si sednout nebo tam nechat poznámku.`, () => !!me.seat],
+  ['Opakuj si trasou', () => 'V Menu se rychle přeneseš k domům a seřadíš místa do trasy. Tlačítko Průlet tě po nich provede v pořadí.', () => guide.menu || tour.on],
+];
+function showGuide() { const s = STEPS[guide.i]; $('gNum').textContent = `${guide.i + 1} z ${STEPS.length}`; $('gTitle').textContent = s[0]; $('gText').textContent = s[1](); $('gNext').textContent = guide.i === STEPS.length - 1 ? 'Hotovo' : 'Další'; if (!isTouch) $('gNext').textContent += '  (Enter)'; }
+function startGuide() { Object.assign(guide, { on: true, i: 0, look: 0, walk: 0, noted: false, menu: false }); showGuide(); syncUI(); }
+function endGuide() { guide.on = false; data.settings.guide = true; save(); syncUI(); }
+function nextStep() { if (++guide.i >= STEPS.length) return endGuide(); if (guide.i === 1) guide.walk = 0; guide.menu = false; showGuide(); }
+$('gNext').onclick = nextStep; $('gSkip').onclick = endGuide; $('hClose').onclick = () => $('howto').close(); for (const id of ['mHelp', 'introHelp']) $(id).onclick = () => { $('howto').showModal(); $('howto').scrollTop = 0; };
+$('hTour').onclick = () => { $('howto').close(); if (!started) enter(); closePanels(); startGuide(); };
 function syncUI() {
-  const p = panelOpen(), t = tour.on; $('top').hidden = !started || !$('menu').hidden || !$('panel').hidden; $('btnTour').hidden = t; $('tour').hidden = !t || p; $('joy').hidden = !started || !isTouch || t || p; $('crosshair').hidden = !started || t || p; if (p || t) { $('aim').hidden = $('act').hidden = true; }
+  const p = panelOpen(), t = tour.on; $('top').hidden = !started || !$('menu').hidden || !$('panel').hidden; $('btnTour').hidden = t; $('tour').hidden = !t || p; $('joy').hidden = !started || !isTouch || t || p; $('crosshair').hidden = !started || t || p; $('acts').hidden = !started || t || p; $('guide').hidden = !guide.on || p || !started; if (p || t) $('aim').hidden = true; acts();
   opts($('tSpeed'), SPEEDS, speedText, data.settings.speed); opts($('mSpeed'), SPEEDS, speedText, data.settings.speed); opts($('tPause'), PAUSES, pauseText, data.settings.pause); opts($('mPause'), PAUSES, pauseText, data.settings.pause);
   if (!t) return; const n = data.route.length, last = tour.i === n - 1, stop = tour.phase === 'stop', b = tourBoard(); if (!b) return; $('tourName').textContent = data.boards[b.id].name; $('tPrev').disabled = tour.i === 0; $('tNext').disabled = last;
   $('tourState').textContent = `${tour.i + 1} z ${n}` + (stop && last && (tour.end || !data.settings.pause) ? ', konec trasy' : stop && !data.settings.pause ? ', pokračuj, až budeš chtít' : !tour.playing ? ', pozastaveno' : '');
@@ -989,7 +879,12 @@ function syncUI() {
 
 /* ───────────── 13. VSTUP: MYŠ, KLÁVESNICE, DOTYK ───────────── */
 const cv = renderer.domElement, ray = new THREE.Raycaster(), v2 = new THREE.Vector2(); ray.far = 11;
-function boardAt(nx, ny) { ray.setFromCamera(v2.set(nx, ny), camera); const h = ray.intersectObjects(boardMeshes, false)[0]; if (!h) return null; const b = h.object.userData.board, p = h.point; return clear(me.x, me.z, p.x + b.n.x * .06, p.z + b.n.z * .06, 0, true) ? b : null; }
+function boardAt(nx, ny) {
+  ray.setFromCamera(v2.set(nx, ny), camera); const c = camera.position, seen = p => clear(c.x, c.z, p.x, p.z, 0, true, me.f) && !slabBetween(c, p);
+  for (const h of ray.intersectObjects(boardMeshes.filter(m => m.visible), false)) { const b = h.object.userData.board, n = b.n || { x: 0, z: 0 }; if (b.air && data.boards[b.id].notes.length === 0) continue; if (seen({ x: h.point.x + n.x * .06, y: h.point.y, z: h.point.z + n.z * .06 })) return b; }
+  for (const h of ray.intersectObjects(hits, false)) { const b = h.object.userData.board; if (h.distance > 5 || b === me.seat?.b) continue; const k = h.point.clone().lerp(c, min(.9, .1 / h.distance)); if (seen(k)) return b; }
+  return null;
+}
 function lock() { try { const r = cv.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* zůstává rozhlížení tažením */ } }
 const isLocked = () => document.pointerLockElement === cv, ptr = new Map(); let joyId = null;
 function joyReset() { joyId = null; joy.x = joy.y = 0; $('joy').firstElementChild.style.transform = ''; }
@@ -1001,51 +896,61 @@ cv.addEventListener('pointerdown', e => { if (isLocked()) { if (aimed) openBoard
 cv.addEventListener('pointermove', e => { if (isLocked()) return; const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.moved += abs(dx) + abs(dy); p.x = e.clientX; p.y = e.clientY; const k = e.pointerType === 'touch' ? 2 : 1.6; look(dx * k, dy * k); });
 cv.addEventListener('pointerup', e => {
   const p = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (!p || p.moved > 9 || performance.now() - p.t > 500) return;
-  const b = boardAt(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); if (b) { if (b !== cur) openBoard(b); } else if (panelOpen()) closePanels(); else if (e.pointerType === 'mouse' && !tour.on) lock();
+  const b = me.zoomed ? null : boardAt(e.clientX / viewW * 2 - 1, 1 - e.clientY / viewH * 2); if (b) { if (b !== cur) openBoard(b); } else if (panelOpen()) closePanels(); else if (e.pointerType === 'mouse' && !tour.on) lock();
 });
 cv.addEventListener('pointercancel', e => ptr.delete(e.pointerId));
 document.addEventListener('mousemove', e => { if (isLocked() && abs(e.movementX) < 400 && abs(e.movementY) < 400) look(e.movementX, e.movementY); });
-$('act').onclick = () => { if (aimed) openBoard(aimed); };
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
 addEventListener('keydown', e => {
-  if (!started || $('ask').open) return; if (e.code === 'Escape' && panelOpen()) { closePanels(); return; } if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!started || $('ask').open) return; if (e.code === 'Escape' && panelOpen()) { closePanels(); return; } if (guide.on && e.code === 'Enter' && !typing() && !panelOpen()) return nextStep(); if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyM' && !e.repeat) return $('menu').hidden ? openMenu() : closePanels();
   if (panelOpen()) return;
   if (e.code === 'Space') { if (tour.on) { e.preventDefault(); if (!e.repeat) tourToggle(); } return; }
-  if (MOVE.test(e.code)) { e.preventDefault(); if (tour.on) stopTour(); keys.add(e.code); } else if (e.code.startsWith('Shift')) keys.add(e.code); else if (e.code === 'KeyE' && aimed && !tour.on) openBoard(aimed);
+  if (MOVE.test(e.code)) { e.preventDefault(); if (tour.on) stopTour(); keys.add(e.code); } else if (e.code.startsWith('Shift')) keys.add(e.code); else if (e.repeat || tour.on) return; else if (e.code === 'KeyN') { e.preventDefault(); rememberHere(); } else if (e.code === 'KeyE') { if (me.seat) stand(); else if (aimed?.seat) sit(aimed); else if (aimed?.act) { toggle(aimed); acts(); } else if (aimed) openBoard(aimed); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' && tour.on && !panelOpen() && !typing()) e.preventDefault(); }); // tlačítko s fokusem by mezerník stisklo podruhé
 addEventListener('blur', () => { keys.clear(); joyReset(); });
 document.addEventListener('contextmenu', e => { if (!typing()) e.preventDefault(); }); for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false }); // žádný zoom na iOS
 
 /* ───────────── 14. SPUŠTĚNÍ A SMYČKA ───────────── */
-function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = clamp(2 * Math.atan(tan(.43) / camera.aspect) * 180 / PI, 66, 92); camera.updateProjectionMatrix(); renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h, false); }
+// iOS v režimu „na ploše“ hlásí výšku okna kratší o stavový řádek, takže by dole zůstal prázdný pruh. Výšku proto bereme z displeje.
+let viewW = innerWidth, viewH = innerHeight, baseFov = 68;
+function measure() {
+  viewW = document.documentElement.clientWidth || innerWidth; viewH = innerHeight;
+  if (navigator.standalone) { const a = min(screen.width, screen.height), b = max(screen.width, screen.height), full = innerWidth > innerHeight ? a : b, wide = innerWidth > innerHeight ? b : a; if (abs(wide - innerWidth) < 2 && full > viewH && full - viewH < 110) viewH = full; }
+  document.documentElement.style.setProperty('--app-h', viewH + 'px');
+}
+function resize() { measure(); camera.aspect = viewW / viewH; baseFov = clamp(2 * Math.atan(tan(.43) / camera.aspect) * 180 / PI, 66, 92); camera.fov = baseFov; camera.updateProjectionMatrix(); renderer.setPixelRatio(pixelRatio); renderer.setSize(viewW, viewH, false); }
+addEventListener('orientationchange', () => setTimeout(resize, 350)); addEventListener('pageshow', () => resize());
 addEventListener('resize', resize);
 function spawn() { place(CROSS.x + 4.2, CROSS.z + 1.6, yawTo(-24, -13), .02); }
 let aimed = null, lastPlace = null, frame = 0, slow = 0, last = 0, acc = 0, cnt = 0;
 function hud() {
-  if (tour.on || panelOpen()) aimed = null; else aimed = boardAt(0, 0);
-  for (const b of Object.values(boards)) b.mat.emissiveIntensity = b === aimed ? .42 : .26;
-  $('crosshair').classList.toggle('on', !!aimed); $('aim').hidden = !aimed || isTouch; $('act').hidden = !aimed || !isTouch; if (aimed) $('aim').textContent = data.boards[aimed.id].name;
-  let k = ''; for (const h of Object.values(houses)) { const p = toLocal(h, me.x, me.z); if (h.floors.some(f => p.x > f.x0 && p.x < f.x1 && p.z > f.z0 && p.z < f.z1)) k = h.key; }
+  if (tour.on || panelOpen() || me.zoomed) aimed = null; else aimed = boardAt(0, 0);
+  for (const b of Object.values(boards)) if (!b.air) b.mat.emissiveIntensity = b === aimed ? .42 : .26;
+  $('crosshair').classList.toggle('on', !!aimed); $('aim').hidden = !aimed || (aimed.air && !!data.boards[aimed.id].notes.length); acts(); if (guide.on && !panelOpen() && STEPS[guide.i][2]()) { guide.t ||= setTimeout(() => { guide.t = 0; if (guide.on) nextStep(); }, 900); } if (aimed) $('aim').textContent = data.boards[aimed.id].name;
+  let k = ''; for (const h of Object.values(houses)) { const p = toLocal(h, me.x, me.z); if (h.key !== 'venku' && h.floors.some(f => inFloor(f, p, 0))) k = h.key; } motes.dust.visible = !!k;
   if (k !== lastPlace) { lastPlace = k; $('place').hidden = !k || !started; $('place').textContent = k ? data.houses[k] : ''; }
 }
 function tick(now) {
   requestAnimationFrame(tick); const real = (now - last) / 1000 || 0, dt = min(real, .05); last = now; U.uTime.value = now / 1000 % 3600;
   if (tour.on) tourStep(dt); else if (started && !panelOpen()) walk(dt); else me.vx = me.vz = 0;
-  me.y += (groundY(me.x, me.z) + EYE - me.y) * (1 - exp(-10 * dt)); camera.position.set(me.x, me.y, me.z); camera.rotation.set(me.pitch, me.yaw, 0); skyMesh.position.copy(camera.position);
-  const fl = .8 + .13 * sin(now * .011) + .09 * sin(now * .027 + 1), o = houses.obyvak; o.fireLight.intensity = o.fireLight.userData.power * (.35 + lampLevel * .65) * fl; o.fire.children.forEach((f, i) => f.scale.set(1, .85 + .25 * sin(now * .009 + i * 2) + .12 * sin(now * .023 + i), 1));
+  let ex = me.x, ez = me.z, ey = me.f + EYE, roll = 0; const S = me.seat;
+  if (S) { const k = 1 - exp(-3.6 * dt), r = S.rock ? sin(now * .0017) * S.rock : 0; S.t += dt; me.x += (S.x - me.x) * k; me.z += (S.z - me.z) * k; ex = me.x - sin(S.yaw) * r * 3; ez = me.z - cos(S.yaw) * r * 3; ey = S.y - abs(r) * .3; roll = r * .5; if (me.tyaw != null) { me.yaw += angDiff(me.yaw, me.tyaw) * k; me.pitch += (me.tpitch - me.pitch) * k; if (S.t > 2) me.tyaw = null; } }
+  me.y += (ey - me.y) * (1 - exp(-(S ? 4 : 10) * dt)); camera.position.set(ex, me.y, ez); camera.rotation.set(me.pitch + roll, me.yaw, 0);
+  const wantFov = S?.zoom && S.t > .5 ? S.zoom : baseFov; me.zoomed = !!S?.zoom; if (abs(camera.fov - wantFov) > .05) { camera.fov += (wantFov - camera.fov) * (1 - exp(-4 * dt)); camera.updateProjectionMatrix(); }
+  lampPool(dt, now); life(dt, now); floatSpots(now); skyMesh.position.copy(camera.position);
   if (frame++ % 6 === 0) { camera.updateMatrixWorld(); hud(); }
   renderer.render(scene, camera);
   // Když zařízení nestíhá, sníží se rozlišení vykreslování
   if (real < .5) { acc += real; if (++cnt === 60) { slow = acc / 60 > 1 / 34 ? slow + 1 : 0; if (slow >= 2 && pixelRatio > .8) { pixelRatio = max(.75, pixelRatio - .25); slow = 0; resize(); } acc = cnt = 0; } }
 }
 cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; });
-for (const h of Object.values(houses)) h.finish();
 Object.values(boards).forEach(drawBoard); names(); setTime(data.settings.time); resize(); spawn(); save();
 $('enter').disabled = false; $('enter').textContent = 'Vstoupit';
-$('enter').onclick = () => { started = true; $('intro').classList.add('off'); setTimeout(() => { $('intro').hidden = true; }, 700); $('enter').blur(); syncUI(); if (!isTouch) lock(); };
+const enter = () => { if (started) return; started = true; $('intro').classList.add('off'); setTimeout(() => { $('intro').hidden = true; }, 700); $('enter').blur(); syncUI(); if (!data.settings.guide) startGuide(); };
+$('enter').onclick = () => { enter(); if (!isTouch && !guide.on) lock(); };
 requestAnimationFrame(tick);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.pametovySvet = { me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
+window.pametovySvet = { resolve, sit, stand, viewSpot, groundY, rememberHere, me, boards, nav, tour, houses, place, goStop, startTour, route, clear, curve2, smoothPoints, renderer, setTime, get data() { return data; } }; // pro ladění v konzoli
 })();
